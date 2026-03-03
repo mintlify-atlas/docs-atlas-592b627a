@@ -1,0 +1,118 @@
+{
+  "projectType": "sdk-library",
+  "projectName": "DisGo",
+  "projectDescription": "A modular Golang Discord API wrapper for building Discord bots and applications",
+  "theme": "aspen",
+  "primaryColor": "#5865F2",
+  "lightColor": "#7289DA",
+  "darkColor": "#404EED",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Getting Started",
+            "pages": [
+              "introduction",
+              "installation",
+              "quickstart",
+              "basic-concepts"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "core/client",
+              "core/events",
+              "core/gateway",
+              "core/sharding",
+              "core/caching"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/building-your-first-bot",
+              "guides/slash-commands",
+              "guides/message-components",
+              "guides/modals",
+              "guides/event-handling",
+              "guides/http-interactions",
+              "guides/message-creation"
+            ]
+          },
+          {
+            "group": "Advanced",
+            "pages": [
+              "advanced/voice",
+              "advanced/oauth2",
+              "advanced/webhooks",
+              "advanced/custom-cache",
+              "advanced/sharding-strategy"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Core Packages",
+            "pages": [
+              "api/bot",
+              "api/discord",
+              "api/gateway",
+              "api/rest"
+            ]
+          },
+          {
+            "group": "Features",
+            "pages": [
+              "api/events",
+              "api/cache",
+              "api/handler",
+              "api/sharding"
+            ]
+          },
+          {
+            "group": "Extensions",
+            "pages": [
+              "api/voice",
+              "api/oauth2",
+              "api/webhook",
+              "api/httpserver"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Full Discord REST API coverage",
+    "Gateway and WebSocket support with automatic reconnection",
+    "Sharding for large bots",
+    "Application commands (slash commands, user commands, message commands)",
+    "Message components (buttons, select menus, modals)",
+    "HTTP interactions for serverless deployments",
+    "Voice support with DAVE (E2EE) protocol",
+    "OAuth2 implementation",
+    "Customizable caching system",
+    "Event-driven architecture",
+    "Rate limiting handling"
+  ],
+  "publicApiSurface": [
+    "disgo.New() - Create a new bot client",
+    "bot.Client - High-level Discord bot client",
+    "gateway.Gateway - WebSocket gateway connection",
+    "rest.Rest - REST API client",
+    "events.EventManager - Event handling system",
+    "cache.Caches - Entity caching interface",
+    "discord.* - Discord entity types (Message, Guild, Channel, etc.)",
+    "handler.Mux - Interaction handler routing",
+    "sharding.ShardManager - Shard management",
+    "voice.Manager - Voice connection management",
+    "webhook.Client - Webhook client",
+    "oauth2.Client - OAuth2 client"
+  ]
+}
