@@ -1,0 +1,514 @@
+---
+title: Handler
+description: Interaction routing and handling system inspired by HTTP routers
+---
+
+The `handler` package provides a powerful routing system for handling Discord interactions (slash commands, buttons, select menus, modals) with a simple, HTTP router-inspired interface.
+
+## Overview
+
+The handler routes interactions based on paths:
+- **Commands**: Use the command name as path (e.g., `/test`, `/test/subcommand`)
+- **Components**: Use the custom ID as path
+- **Modals**: Use the custom ID as path
+
+Supports path variables using curly braces: `/command/{id}/subcommand`
+
+## Core types
+
+### Router
+
+The main interface for registering handlers and middleware.
+
+```go
+type Router interface {
+    bot.EventListener
+    
+    Use(middlewares ...Middleware)
+    With(middlewares ...Middleware) Router
+    Group(fn func(r Router))
+    Route(pattern string, fn func(r Router)) Router
+    Mount(pattern string, r Router)
+    
+    Interaction(pattern string, h InteractionHandler)
+    SlashCommand(pattern string, h SlashCommandHandler)
+    UserCommand(pattern string, h UserCommandHandler)
+    MessageCommand(pattern string, h MessageCommandHandler)
+    Autocomplete(pattern string, h AutocompleteHandler)
+    Component(pattern string, h ComponentHandler)
+    ButtonComponent(pattern string, h ButtonComponentHandler)
+    SelectMenuComponent(pattern string, h SelectMenuComponentHandler)
+    Modal(pattern string, h ModalHandler)
+}
+```
+
+### Mux
+
+The default Router implementation.
+
+```go
+func New() *Mux
+```
+
+<ResponseField name="New()" type="*Mux">
+  Creates a new router instance
+</ResponseField>
+
+## Handler types
+
+Different handler function types for various interaction types.
+
+### InteractionHandler
+
+Handles all types of interactions.
+
+```go
+type InteractionHandler func(e *InteractionEvent) error
+```
+
+### SlashCommandHandler
+
+Handles slash command interactions with parsed data.
+
+```go
+type SlashCommandHandler func(
+    data discord.SlashCommandInteractionData,
+    e *CommandEvent,
+) error
+```
+
+### UserCommandHandler
+
+Handles user context menu commands.
+
+```go
+type UserCommandHandler func(
+    data discord.UserCommandInteractionData,
+    e *CommandEvent,
+) error
+```
+
+### MessageCommandHandler
+
+Handles message context menu commands.
+
+```go
+type MessageCommandHandler func(
+    data discord.MessageCommandInteractionData,
+    e *CommandEvent,
+) error
+```
+
+### ComponentHandler
+
+Handles all component interactions (buttons, select menus).
+
+```go
+type ComponentHandler func(e *ComponentEvent) error
+```
+
+### ButtonComponentHandler
+
+Handles button interactions specifically.
+
+```go
+type ButtonComponentHandler func(
+    data discord.ButtonInteractionData,
+    e *ComponentEvent,
+) error
+```
+
+### SelectMenuComponentHandler
+
+Handles select menu interactions.
+
+```go
+type SelectMenuComponentHandler func(
+    data discord.SelectMenuInteractionData,
+    e *ComponentEvent,
+) error
+```
+
+### AutocompleteHandler
+
+Handles autocomplete requests.
+
+```go
+type AutocompleteHandler func(e *AutocompleteEvent) error
+```
+
+### ModalHandler
+
+Handles modal submissions.
+
+```go
+type ModalHandler func(e *ModalEvent) error
+```
+
+## Event types
+
+### InteractionEvent
+
+Base event for all interactions.
+
+```go
+type InteractionEvent struct {
+    *events.InteractionCreate
+    Vars map[string]string
+    Ctx  context.Context
+}
+```
+
+<ParamField path="Vars" type="map[string]string">
+  Path variables extracted from the route pattern
+</ParamField>
+
+<ParamField path="Ctx" type="context.Context">
+  Request context for cancellation and values
+</ParamField>
+
+#### Response methods
+
+<ResponseField name="CreateMessage(messageCreate, opts)" type="error">
+  Responds with a new message
+</ResponseField>
+
+<ResponseField name="DeferCreateMessage(ephemeral, opts)" type="error">
+  Shows a loading state that should be edited later
+</ResponseField>
+
+<ResponseField name="UpdateMessage(messageUpdate, opts)" type="error">
+  Updates the original message (for components)
+</ResponseField>
+
+<ResponseField name="DeferUpdateMessage(opts)" type="error">
+  Acknowledges without showing a loading state
+</ResponseField>
+
+<ResponseField name="Modal(modalCreate, opts)" type="error">
+  Responds with a modal
+</ResponseField>
+
+<ResponseField name="AutocompleteResult(choices, opts)" type="error">
+  Responds with autocomplete choices
+</ResponseField>
+
+<ResponseField name="LaunchActivity(opts)" type="error">
+  Launches an activity associated with the app
+</ResponseField>
+
+### CommandEvent
+
+Event for application command interactions.
+
+```go
+type CommandEvent struct {
+    *events.ApplicationCommandInteractionCreate
+    Vars map[string]string
+    Ctx  context.Context
+}
+```
+
+#### Followup methods
+
+<ResponseField name="GetInteractionResponse(opts)" type="(*discord.Message, error)">
+  Gets the original interaction response
+</ResponseField>
+
+<ResponseField name="UpdateInteractionResponse(messageUpdate, opts)" type="(*discord.Message, error)">
+  Updates the original interaction response
+</ResponseField>
+
+<ResponseField name="DeleteInteractionResponse(opts)" type="error">
+  Deletes the original interaction response
+</ResponseField>
+
+<ResponseField name="CreateFollowupMessage(messageCreate, opts)" type="(*discord.Message, error)">
+  Creates a followup message
+</ResponseField>
+
+<ResponseField name="UpdateFollowupMessage(messageID, messageUpdate, opts)" type="(*discord.Message, error)">
+  Updates a specific followup message
+</ResponseField>
+
+<ResponseField name="DeleteFollowupMessage(messageID, opts)" type="error">
+  Deletes a specific followup message
+</ResponseField>
+
+### ComponentEvent
+
+Event for component interactions (buttons, select menus).
+
+```go
+type ComponentEvent struct {
+    *events.ComponentInteractionCreate
+    Vars map[string]string
+    Ctx  context.Context
+}
+```
+
+Has the same followup methods as CommandEvent.
+
+### AutocompleteEvent
+
+Event for autocomplete interactions.
+
+```go
+type AutocompleteEvent struct {
+    *events.AutocompleteInteractionCreate
+    Vars map[string]string
+    Ctx  context.Context
+}
+```
+
+### ModalEvent
+
+Event for modal submission interactions.
+
+```go
+type ModalEvent struct {
+    *events.ModalSubmitInteractionCreate
+    Vars map[string]string
+    Ctx  context.Context
+}
+```
+
+## Middleware
+
+Middleware wraps handlers to add pre/post processing.
+
+```go
+type Middleware func(next Handler) Handler
+type Handler func(e *InteractionEvent) error
+```
+
+### Usage example
+
+```go
+// Logging middleware
+func loggingMiddleware(next handler.Handler) handler.Handler {
+    return func(e *handler.InteractionEvent) error {
+        log.Printf("Handling interaction: %s", e.ID())
+        return next(e)
+    }
+}
+
+// Permission check middleware
+func requireAdmin(next handler.Handler) handler.Handler {
+    return func(e *handler.InteractionEvent) error {
+        member, _ := e.Member()
+        perms := e.Client().Caches.MemberPermissions(member)
+        
+        if !perms.Has(discord.PermissionAdministrator) {
+            return e.CreateMessage(discord.MessageCreate{
+                Content: "You need administrator permission!",
+                Flags:   discord.MessageFlagEphemeral,
+            })
+        }
+        
+        return next(e)
+    }
+}
+```
+
+## Router methods
+
+### Use
+
+Adds middleware to the current router.
+
+```go
+func (r *Mux) Use(middlewares ...Middleware)
+```
+
+### With
+
+Returns a new router with the given middleware.
+
+```go
+func (r *Mux) With(middlewares ...Middleware) Router
+```
+
+### Group
+
+Creates a sub-router for grouping routes.
+
+```go
+func (r *Mux) Group(fn func(r Router))
+```
+
+### Route
+
+Creates a sub-router with a path prefix.
+
+```go
+func (r *Mux) Route(pattern string, fn func(r Router)) Router
+```
+
+### Mount
+
+Mounts another router at a specific path.
+
+```go
+func (r *Mux) Mount(pattern string, router Router)
+```
+
+### NotFound
+
+Sets a handler for when no route matches.
+
+```go
+func (r *Mux) NotFound(h NotFoundHandler)
+```
+
+### Error
+
+Sets a global error handler.
+
+```go
+func (r *Mux) Error(h ErrorHandler)
+```
+
+### DefaultContext
+
+Sets the default context function.
+
+```go
+func (r *Mux) DefaultContext(ctx func() context.Context)
+```
+
+## Utility functions
+
+### SyncCommands
+
+Synchronizes application commands with Discord.
+
+```go
+func SyncCommands(
+    client *bot.Client,
+    commands []discord.ApplicationCommandCreate,
+    guildIDs []snowflake.ID,
+    opts ...rest.RequestOpt,
+) error
+```
+
+<ParamField path="client" type="*bot.Client">
+  The bot client
+</ParamField>
+
+<ParamField path="commands" type="[]discord.ApplicationCommandCreate">
+  The commands to register
+</ParamField>
+
+<ParamField path="guildIDs" type="[]snowflake.ID">
+  Guild IDs to register commands in, or empty for global commands
+</ParamField>
+
+## Complete usage example
+
+```go
+package main
+
+import (
+    "fmt"
+    "github.com/disgoorg/disgo"
+    "github.com/disgoorg/disgo/discord"
+    "github.com/disgoorg/disgo/handler"
+)
+
+func main() {
+    // Create router
+    r := handler.New()
+    
+    // Global middleware
+    r.Use(loggingMiddleware)
+    
+    // Slash commands
+    r.SlashCommand("/ping", func(data discord.SlashCommandInteractionData, e *handler.CommandEvent) error {
+        return e.CreateMessage(discord.MessageCreate{
+            Content: "Pong!",
+        })
+    })
+    
+    // Command with subcommands and variables
+    r.Route("/user", func(r handler.Router) {
+        r.SlashCommand("/info/{userID}", func(data discord.SlashCommandInteractionData, e *handler.CommandEvent) error {
+            userID := e.Vars["userID"]
+            return e.CreateMessage(discord.MessageCreate{
+                Content: fmt.Sprintf("User ID: %s", userID),
+            })
+        })
+    })
+    
+    // Admin-only commands with middleware
+    r.Route("/admin", func(r handler.Router) {
+        r.Use(requireAdmin)
+        
+        r.SlashCommand("/ban", func(data discord.SlashCommandInteractionData, e *handler.CommandEvent) error {
+            // Handle ban command
+            return nil
+        })
+    })
+    
+    // Component handlers
+    r.ButtonComponent("/button/{action}", func(data discord.ButtonInteractionData, e *handler.ComponentEvent) error {
+        action := e.Vars["action"]
+        return e.UpdateMessage(discord.MessageUpdate{
+            Content: discord.Ptr(fmt.Sprintf("Action: %s", action)),
+        })
+    })
+    
+    // Select menu handler
+    r.SelectMenuComponent("/select/role", func(data discord.SelectMenuInteractionData, e *handler.ComponentEvent) error {
+        selectedRoles := data.Values
+        return e.CreateMessage(discord.MessageCreate{
+            Content: fmt.Sprintf("Selected %d roles", len(selectedRoles)),
+            Flags:   discord.MessageFlagEphemeral,
+        })
+    })
+    
+    // Modal handler
+    r.Modal("/feedback", func(e *handler.ModalEvent) error {
+        feedback := e.Data.Text("feedback")
+        return e.CreateMessage(discord.MessageCreate{
+            Content: "Thanks for your feedback!",
+            Flags:   discord.MessageFlagEphemeral,
+        })
+    })
+    
+    // Autocomplete
+    r.Autocomplete("/search", func(e *handler.AutocompleteEvent) error {
+        return e.AutocompleteResult([]discord.AutocompleteChoice{
+            discord.AutocompleteChoiceString{Name: "Option 1", Value: "1"},
+            discord.AutocompleteChoiceString{Name: "Option 2", Value: "2"},
+        })
+    })
+    
+    // Error handler
+    r.Error(func(e *handler.InteractionEvent, err error) {
+        fmt.Printf("Error: %v\n", err)
+    })
+    
+    // Not found handler
+    r.NotFound(func(e *handler.InteractionEvent) error {
+        return e.CreateMessage(discord.MessageCreate{
+            Content: "Command not found!",
+            Flags:   discord.MessageFlagEphemeral,
+        })
+    })
+    
+    // Create bot with router
+    client, _ := disgo.New(token,
+        bot.WithEventListeners(r),
+    )
+    
+    // Sync commands
+    commands := []discord.ApplicationCommandCreate{
+        discord.SlashCommandCreate{
+            Name:        "ping",
+            Description: "Ping the bot",
+        },
+    }
+    handler.SyncCommands(client, commands, nil)
+}
+```

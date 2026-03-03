@@ -1,0 +1,420 @@
+---
+title: Cache
+description: Caching system for Discord entities with configurable policies and flags
+---
+
+The `cache` package provides a flexible, thread-safe caching system for Discord entities. It supports granular control over what gets cached using flags and policies.
+
+## Core interfaces
+
+### Cache
+
+Thread-safe key-value store for Discord entities.
+
+```go
+type Cache[T any] interface {
+    Get(id snowflake.ID) (T, bool)
+    Put(id snowflake.ID, entity T)
+    Remove(id snowflake.ID) (T, bool)
+    RemoveIf(filterFunc FilterFunc[T])
+    Len() int
+    All() iter.Seq[T]
+}
+```
+
+<ParamField path="T" type="any">
+  The entity type to cache (e.g., discord.Guild, discord.Message)
+</ParamField>
+
+#### Methods
+
+<ResponseField name="Get(id)" type="(T, bool)">
+  Returns a copy of the entity with the given ID and whether it was found
+</ResponseField>
+
+<ResponseField name="Put(id, entity)" type="void">
+  Stores the entity with the given ID. Overwrites if already present
+</ResponseField>
+
+<ResponseField name="Remove(id)" type="(T, bool)">
+  Removes and returns the entity with the given ID
+</ResponseField>
+
+<ResponseField name="RemoveIf(filterFunc)" type="void">
+  Removes all entities that pass the filter function
+</ResponseField>
+
+<ResponseField name="Len()" type="int">
+  Returns the number of entities in the cache
+</ResponseField>
+
+<ResponseField name="All()" type="iter.Seq[T]">
+  Returns an iterator over all entities in the cache
+</ResponseField>
+
+### GroupedCache
+
+Cache for entities grouped by a parent ID (e.g., roles grouped by guild).
+
+```go
+type GroupedCache[T any] interface {
+    Get(groupID snowflake.ID, id snowflake.ID) (T, bool)
+    Put(groupID snowflake.ID, id snowflake.ID, entity T)
+    Remove(groupID snowflake.ID, id snowflake.ID) (T, bool)
+    GroupRemove(groupID snowflake.ID)
+    RemoveIf(filterFunc GroupedFilterFunc[T])
+    GroupRemoveIf(groupID snowflake.ID, filterFunc GroupedFilterFunc[T])
+    Len() int
+    GroupLen(groupID snowflake.ID) int
+    All() iter.Seq2[snowflake.ID, T]
+    GroupAll(groupID snowflake.ID) iter.Seq[T]
+}
+```
+
+<ParamField path="groupID" type="snowflake.ID">
+  The parent entity ID (e.g., guild ID for roles)
+</ParamField>
+
+#### Methods
+
+<ResponseField name="Get(groupID, id)" type="(T, bool)">
+  Returns the entity within the specified group
+</ResponseField>
+
+<ResponseField name="GroupRemove(groupID)" type="void">
+  Removes all entities in the specified group
+</ResponseField>
+
+<ResponseField name="GroupLen(groupID)" type="int">
+  Returns the number of entities in the specified group
+</ResponseField>
+
+<ResponseField name="GroupAll(groupID)" type="iter.Seq[T]">
+  Returns an iterator over all entities in the specified group
+</ResponseField>
+
+### Caches
+
+Combines all entity-specific caches into a unified interface.
+
+```go
+type Caches interface {
+    SelfUserCache
+    GuildCache
+    ChannelCache
+    RoleCache
+    MemberCache
+    MessageCache
+    // ... and more
+    
+    CacheFlags() Flags
+    MemberPermissions(member discord.Member) discord.Permissions
+    MemberPermissionsInChannel(channel discord.GuildChannel, member discord.Member) discord.Permissions
+}
+```
+
+#### Utility methods
+
+<ResponseField name="MemberPermissions(member)" type="discord.Permissions">
+  Calculates the permissions of the member in their guild. Requires FlagRoles to be set
+</ResponseField>
+
+<ResponseField name="MemberPermissionsInChannel(channel, member)" type="discord.Permissions">
+  Calculates the permissions of the member in a specific channel. Requires FlagRoles and FlagChannels
+</ResponseField>
+
+<ResponseField name="MemberRoles(member)" type="[]discord.Role">
+  Returns all roles of the member. Requires FlagRoles
+</ResponseField>
+
+<ResponseField name="AudioChannelMembers(channel)" type="[]discord.Member">
+  Returns all members in the audio channel. Requires FlagVoiceStates
+</ResponseField>
+
+<ResponseField name="SelfMember(guildID)" type="(discord.Member, bool)">
+  Returns the bot's member object in the specified guild
+</ResponseField>
+
+## Cache flags
+
+Control which entities are cached using bitwise flags.
+
+```go
+type Flags int
+
+const (
+    FlagGuilds                Flags = 1 << iota
+    FlagGuildScheduledEvents
+    FlagMembers
+    FlagThreadMembers
+    FlagMessages
+    FlagPresences
+    FlagChannels
+    FlagRoles
+    FlagEmojis
+    FlagStickers
+    FlagVoiceStates
+    FlagStageInstances
+    FlagGuildSoundboardSounds
+    
+    FlagsNone Flags = 0
+    FlagsAll        = FlagGuilds | FlagGuildScheduledEvents | ...
+)
+```
+
+### Flag operations
+
+<ResponseField name="Add(bits...)" type="Flags">
+  Adds the specified flags
+</ResponseField>
+
+<ResponseField name="Remove(bits...)" type="Flags">
+  Removes the specified flags
+</ResponseField>
+
+<ResponseField name="Has(bits...)" type="bool">
+  Checks if all specified flags are present
+</ResponseField>
+
+<ResponseField name="Missing(bits...)" type="bool">
+  Checks if any specified flags are missing
+</ResponseField>
+
+### Usage example
+
+```go
+// Enable only guilds, channels, and roles
+flags := cache.FlagGuilds.Add(cache.FlagChannels, cache.FlagRoles)
+
+// Check if messages are cached
+if flags.Has(cache.FlagMessages) {
+    // Handle messages
+}
+```
+
+## Cache policies
+
+Define custom rules for which entities to cache using policy functions.
+
+```go
+type Policy[T any] func(entity T) bool
+```
+
+### Built-in policies
+
+<ResponseField name="PolicyAll[T]" type="Policy[T]">
+  Caches all entities (default)
+</ResponseField>
+
+<ResponseField name="PolicyNone[T]" type="Policy[T]">
+  Caches no entities
+</ResponseField>
+
+<ResponseField name="PolicyMembersInclude(guildIDs)" type="Policy[discord.Member]">
+  Caches members only from the specified guilds
+</ResponseField>
+
+<ResponseField name="PolicyMembersPending" type="Policy[discord.Member]">
+  Caches only members that are pending (haven't completed membership screening)
+</ResponseField>
+
+<ResponseField name="PolicyMembersInVoice(caches)" type="Policy[discord.Member]">
+  Caches only members that are connected to a voice channel
+</ResponseField>
+
+<ResponseField name="PolicyChannelInclude(types)" type="Policy[discord.Channel]">
+  Caches only channels of the specified types
+</ResponseField>
+
+<ResponseField name="PolicyChannelExclude(types)" type="Policy[discord.Channel]">
+  Caches all channels except the specified types
+</ResponseField>
+
+### Combining policies
+
+Policies can be combined using logical operations:
+
+```go
+// Cache members that are pending OR in voice
+policy := cache.PolicyMembersPending.Or(
+    cache.PolicyMembersInVoice(caches),
+)
+
+// Cache only text channels in specific guilds
+policy := cache.PolicyChannelInclude(discord.ChannelTypeGuildText).And(
+    func(ch discord.Channel) bool {
+        return ch.GuildID() == myGuildID
+    },
+)
+```
+
+<ResponseField name="Or(policy)" type="Policy[T]">
+  Returns a policy that passes if either policy passes
+</ResponseField>
+
+<ResponseField name="And(policy)" type="Policy[T]">
+  Returns a policy that passes only if both policies pass
+</ResponseField>
+
+<ResponseField name="AnyPolicy(policies...)" type="Policy[T]">
+  Returns a policy that passes if any of the policies pass
+</ResponseField>
+
+<ResponseField name="AllPolicies(policies...)" type="Policy[T]">
+  Returns a policy that passes only if all policies pass
+</ResponseField>
+
+## Configuration
+
+Configure caches using the `New` function and config options.
+
+```go
+func New(opts ...ConfigOpt) Caches
+```
+
+### Config options
+
+<ParamField path="WithCaches(flags)" type="ConfigOpt">
+  Sets which entity types to cache
+</ParamField>
+
+<ParamField path="WithGuildCachePolicy(policy)" type="ConfigOpt">
+  Sets the policy for caching guilds
+</ParamField>
+
+<ParamField path="WithMemberCachePolicy(policy)" type="ConfigOpt">
+  Sets the policy for caching members
+</ParamField>
+
+<ParamField path="WithMessageCachePolicy(policy)" type="ConfigOpt">
+  Sets the policy for caching messages
+</ParamField>
+
+<ParamField path="WithChannelCachePolicy(policy)" type="ConfigOpt">
+  Sets the policy for caching channels
+</ParamField>
+
+<ParamField path="WithRoleCachePolicy(policy)" type="ConfigOpt">
+  Sets the policy for caching roles
+</ParamField>
+
+<ParamField path="WithPresenceCachePolicy(policy)" type="ConfigOpt">
+  Sets the policy for caching user presences
+</ParamField>
+
+<ParamField path="WithVoiceStateCachePolicy(policy)" type="ConfigOpt">
+  Sets the policy for caching voice states
+</ParamField>
+
+Additional config options available for: emojis, stickers, stage instances, scheduled events, thread members, and soundboard sounds.
+
+## Entity-specific caches
+
+Each entity type has a dedicated cache interface:
+
+### GuildCache
+
+```go
+type GuildCache interface {
+    Guild(guildID snowflake.ID) (discord.Guild, bool)
+    Guilds() iter.Seq[discord.Guild]
+    GuildsLen() int
+    AddGuild(guild discord.Guild)
+    RemoveGuild(guildID snowflake.ID) (discord.Guild, bool)
+    
+    IsGuildUnready(guildID snowflake.ID) bool
+    IsGuildUnavailable(guildID snowflake.ID) bool
+}
+```
+
+### ChannelCache
+
+```go
+type ChannelCache interface {
+    Channel(channelID snowflake.ID) (discord.GuildChannel, bool)
+    Channels() iter.Seq[discord.GuildChannel]
+    ChannelsForGuild(guildID snowflake.ID) iter.Seq[discord.GuildChannel]
+    ChannelsLen() int
+    AddChannel(channel discord.GuildChannel)
+    RemoveChannel(channelID snowflake.ID) (discord.GuildChannel, bool)
+    RemoveChannelsByGuildID(guildID snowflake.ID)
+}
+```
+
+### MemberCache
+
+```go
+type MemberCache interface {
+    Member(guildID snowflake.ID, userID snowflake.ID) (discord.Member, bool)
+    Members(guildID snowflake.ID) iter.Seq[discord.Member]
+    MembersLen(guildID snowflake.ID) int
+    AddMember(member discord.Member)
+    RemoveMember(guildID snowflake.ID, userID snowflake.ID) (discord.Member, bool)
+    RemoveMembersByGuildID(guildID snowflake.ID)
+}
+```
+
+### MessageCache
+
+```go
+type MessageCache interface {
+    Message(channelID snowflake.ID, messageID snowflake.ID) (discord.Message, bool)
+    Messages(channelID snowflake.ID) iter.Seq[discord.Message]
+    MessagesLen(channelID snowflake.ID) int
+    AddMessage(message discord.Message)
+    RemoveMessage(channelID snowflake.ID, messageID snowflake.ID) (discord.Message, bool)
+    RemoveMessagesByChannelID(channelID snowflake.ID)
+}
+```
+
+Similar interfaces exist for: roles, emojis, stickers, voice states, presences, scheduled events, stage instances, thread members, and soundboard sounds.
+
+## Usage example
+
+```go
+package main
+
+import (
+    "github.com/disgoorg/disgo/cache"
+    "github.com/disgoorg/disgo/discord"
+)
+
+func main() {
+    // Create caches with specific flags and policies
+    caches := cache.New(
+        // Only cache guilds, channels, roles, and members
+        cache.WithCaches(
+            cache.FlagGuilds,
+            cache.FlagChannels,
+            cache.FlagRoles,
+            cache.FlagMembers,
+        ),
+        // Only cache members from specific guilds
+        cache.WithMemberCachePolicy(
+            cache.PolicyMembersInclude(guildID1, guildID2),
+        ),
+        // Don't cache DM channels
+        cache.WithChannelCachePolicy(
+            cache.PolicyChannelExclude(discord.ChannelTypeDM),
+        ),
+    )
+    
+    // Use with bot client
+    client, _ := disgo.New(token,
+        bot.WithCaches(caches),
+    )
+    
+    // Access cached data
+    if guild, ok := caches.Guild(guildID); ok {
+        fmt.Printf("Guild: %s\n", guild.Name)
+    }
+    
+    // Calculate permissions
+    if member, ok := caches.Member(guildID, userID); ok {
+        perms := caches.MemberPermissions(member)
+        if perms.Has(discord.PermissionAdministrator) {
+            fmt.Println("User is an administrator")
+        }
+    }
+}
+```

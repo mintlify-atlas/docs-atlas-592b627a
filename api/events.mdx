@@ -1,0 +1,396 @@
+---
+title: Events
+description: Event system and listener types for handling Discord gateway events
+---
+
+The `events` package provides a comprehensive event system for handling Discord gateway events. All events extend from `GenericEvent` and provide type-safe access to Discord data.
+
+## Core event types
+
+### GenericEvent
+
+The base event structure that all other events extend from.
+
+```go
+type GenericEvent struct {
+    client         *bot.Client
+    sequenceNumber int
+    shardID        int
+}
+```
+
+<ParamField path="client" type="*bot.Client">
+  The bot client instance that dispatched this event
+</ParamField>
+
+<ParamField path="sequenceNumber" type="int">
+  The sequence number of the gateway event
+</ParamField>
+
+<ParamField path="shardID" type="int">
+  The shard ID the event was dispatched from
+</ParamField>
+
+#### Methods
+
+<ResponseField name="Client()" type="*bot.Client">
+  Returns the bot.Client instance that dispatched the event
+</ResponseField>
+
+<ResponseField name="SequenceNumber()" type="int">
+  Returns the sequence number of the gateway event
+</ResponseField>
+
+<ResponseField name="ShardID()" type="int">
+  Returns the shard ID the event was dispatched from
+</ResponseField>
+
+### ListenerAdapter
+
+Provides a convenient way to selectively handle events by implementing only the handlers you need.
+
+```go
+type ListenerAdapter struct {
+    OnRaw                    func(event *Raw)
+    OnHeartbeatAck          func(event *HeartbeatAck)
+    OnReady                 func(event *Ready)
+    OnGuildJoin             func(event *GuildJoin)
+    OnGuildLeave            func(event *GuildLeave)
+    OnMessageCreate         func(event *MessageCreate)
+    OnInteraction           func(event *InteractionCreate)
+    // ... and many more
+}
+```
+
+**Usage example:**
+
+```go
+client.AddEventListeners(&events.ListenerAdapter{
+    OnMessageCreate: func(event *events.MessageCreate) {
+        fmt.Printf("Message: %s\n", event.Message.Content)
+    },
+    OnGuildJoin: func(event *events.GuildJoin) {
+        fmt.Printf("Joined guild: %s\n", event.Guild.Name)
+    },
+})
+```
+
+## Guild events
+
+### GuildUpdate
+
+Called when a guild is updated.
+
+```go
+type GuildUpdate struct {
+    *GenericGuild
+    Guild    discord.Guild
+    OldGuild discord.Guild
+}
+```
+
+<ParamField path="Guild" type="discord.Guild">
+  The updated guild
+</ParamField>
+
+<ParamField path="OldGuild" type="discord.Guild">
+  The old cached guild before the update
+</ParamField>
+
+### GuildJoin
+
+Called when the bot joins a guild.
+
+```go
+type GuildJoin struct {
+    *GenericGuild
+    Guild discord.GatewayGuild
+}
+```
+
+### GuildLeave
+
+Called when the bot leaves a guild.
+
+```go
+type GuildLeave struct {
+    *GenericGuild
+    Guild discord.Guild
+}
+```
+
+### GuildsReady
+
+Called when all guilds are loaded after logging in.
+
+```go
+type GuildsReady struct {
+    *GenericEvent
+}
+```
+
+### GuildBan
+
+Called when a user is banned from a guild.
+
+```go
+type GuildBan struct {
+    *GenericGuild
+    User discord.User
+}
+```
+
+### GuildUnban
+
+Called when a user is unbanned from a guild.
+
+```go
+type GuildUnban struct {
+    *GenericGuild
+    User discord.User
+}
+```
+
+## Message events
+
+### GenericMessage
+
+The base message event structure.
+
+```go
+type GenericMessage struct {
+    *GenericEvent
+    MessageID snowflake.ID
+    Message   discord.Message
+    ChannelID snowflake.ID
+    GuildID   *snowflake.ID
+}
+```
+
+#### Methods
+
+<ResponseField name="Channel()" type="(discord.GuildMessageChannel, bool)">
+  Returns the channel where the message was sent
+</ResponseField>
+
+<ResponseField name="Guild()" type="(discord.Guild, bool)">
+  Returns the guild where the message was sent, or nil if it was sent in DMs
+</ResponseField>
+
+### MessageCreate
+
+Called when a message is received.
+
+```go
+type MessageCreate struct {
+    *GenericMessage
+}
+```
+
+### MessageUpdate
+
+Called when a message is updated.
+
+```go
+type MessageUpdate struct {
+    *GenericMessage
+    OldMessage discord.Message
+}
+```
+
+### MessageDelete
+
+Called when a message is deleted.
+
+```go
+type MessageDelete struct {
+    *GenericMessage
+}
+```
+
+## Interaction events
+
+### InteractionCreate
+
+Called when a new interaction is created (commands, components, autocomplete, modals).
+
+```go
+type InteractionCreate struct {
+    *GenericEvent
+    discord.Interaction
+    Respond InteractionResponderFunc
+}
+```
+
+<ParamField path="Interaction" type="discord.Interaction">
+  The interaction data
+</ParamField>
+
+<ParamField path="Respond" type="InteractionResponderFunc">
+  Function to respond to the interaction
+</ParamField>
+
+#### Methods
+
+<ResponseField name="Guild()" type="(discord.Guild, bool)">
+  Returns the guild where the interaction happened, if it happened in a guild
+</ResponseField>
+
+### ApplicationCommandInteractionCreate
+
+Called when an application command is invoked.
+
+```go
+type ApplicationCommandInteractionCreate struct {
+    *GenericEvent
+    discord.ApplicationCommandInteraction
+    Respond InteractionResponderFunc
+}
+```
+
+#### Response methods
+
+<ResponseField name="Acknowledge(opts)" type="error">
+  Acknowledges the interaction with a 202 Accepted response
+</ResponseField>
+
+<ResponseField name="CreateMessage(messageCreate, opts)" type="error">
+  Responds to the interaction with a new message
+</ResponseField>
+
+<ResponseField name="DeferCreateMessage(ephemeral, opts)" type="error">
+  Responds with a "bot is thinking..." message that should be edited later
+</ResponseField>
+
+<ResponseField name="Modal(modalCreate, opts)" type="error">
+  Responds to the interaction with a modal
+</ResponseField>
+
+<ResponseField name="LaunchActivity(opts)" type="error">
+  Responds by launching an activity associated with the app
+</ResponseField>
+
+### ComponentInteractionCreate
+
+Called when a component (button, select menu) is interacted with.
+
+```go
+type ComponentInteractionCreate struct {
+    *GenericEvent
+    discord.ComponentInteraction
+    Respond InteractionResponderFunc
+}
+```
+
+#### Response methods
+
+<ResponseField name="CreateMessage(messageCreate, opts)" type="error">
+  Responds to the interaction with a new message
+</ResponseField>
+
+<ResponseField name="UpdateMessage(messageUpdate, opts)" type="error">
+  Responds by updating the message the component is from
+</ResponseField>
+
+<ResponseField name="DeferUpdateMessage(opts)" type="error">
+  Responds with nothing, acknowledging the interaction
+</ResponseField>
+
+<ResponseField name="Modal(modalCreate, opts)" type="error">
+  Responds to the interaction with a modal
+</ResponseField>
+
+### AutocompleteInteractionCreate
+
+Called when autocomplete options are requested.
+
+```go
+type AutocompleteInteractionCreate struct {
+    *GenericEvent
+    discord.AutocompleteInteraction
+    Respond InteractionResponderFunc
+}
+```
+
+#### Response methods
+
+<ResponseField name="AutocompleteResult(choices, opts)" type="error">
+  Responds with autocomplete choices
+</ResponseField>
+
+### ModalSubmitInteractionCreate
+
+Called when a modal is submitted.
+
+```go
+type ModalSubmitInteractionCreate struct {
+    *GenericEvent
+    discord.ModalSubmitInteraction
+    Respond InteractionResponderFunc
+}
+```
+
+#### Response methods
+
+<ResponseField name="CreateMessage(messageCreate, opts)" type="error">
+  Responds to the modal submission with a new message
+</ResponseField>
+
+<ResponseField name="UpdateMessage(messageUpdate, opts)" type="error">
+  Responds by updating the original message
+</ResponseField>
+
+<ResponseField name="DeferCreateMessage(ephemeral, opts)" type="error">
+  Defers the response with a loading state
+</ResponseField>
+
+## Event categories
+
+The events package includes events for:
+
+- **Gateway events**: Ready, Resumed, HeartbeatAck, GatewayRateLimited
+- **Guild events**: GuildUpdate, GuildJoin, GuildLeave, GuildAvailable, GuildUnavailable
+- **Channel events**: GuildChannelCreate, GuildChannelUpdate, GuildChannelDelete, ThreadCreate, ThreadUpdate
+- **Member events**: GuildMemberJoin, GuildMemberUpdate, GuildMemberLeave
+- **Role events**: RoleCreate, RoleUpdate, RoleDelete
+- **Message events**: MessageCreate, MessageUpdate, MessageDelete
+- **Reaction events**: MessageReactionAdd, MessageReactionRemove
+- **Voice events**: VoiceServerUpdate, GuildVoiceStateUpdate, GuildVoiceJoin, GuildVoiceMove, GuildVoiceLeave
+- **Interaction events**: InteractionCreate, ApplicationCommandInteractionCreate, ComponentInteractionCreate
+- **Presence events**: PresenceUpdate, UserActivityStart, UserActivityUpdate
+- **Scheduled events**: GuildScheduledEventCreate, GuildScheduledEventUpdate, GuildScheduledEventDelete
+- **Auto-moderation events**: AutoModerationRuleCreate, AutoModerationActionExecution
+- **Emoji/Sticker events**: EmojiCreate, EmojiUpdate, StickerCreate, StickerUpdate
+- **Webhook events**: WebhooksUpdate
+- **Integration events**: IntegrationCreate, IntegrationUpdate, IntegrationDelete
+- **Entitlement events**: EntitlementCreate, EntitlementUpdate, EntitlementDelete
+
+## Usage example
+
+```go
+package main
+
+import (
+    "github.com/disgoorg/disgo"
+    "github.com/disgoorg/disgo/events"
+)
+
+func main() {
+    client, _ := disgo.New(token,
+        bot.WithEventListeners(&events.ListenerAdapter{
+            OnReady: func(e *events.Ready) {
+                fmt.Println("Bot is ready!")
+            },
+            OnMessageCreate: func(e *events.MessageCreate) {
+                if e.Message.Author.Bot {
+                    return
+                }
+                fmt.Printf("Message from %s: %s\n", 
+                    e.Message.Author.Username, 
+                    e.Message.Content,
+                )
+            },
+        }),
+    )
+}
+```

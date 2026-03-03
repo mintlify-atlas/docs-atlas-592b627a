@@ -1,0 +1,359 @@
+---
+title: Discord package
+description: Types and entities for Discord's data structures
+---
+
+The `discord` package contains all the data types and structures representing Discord entities like guilds, channels, users, messages, and more.
+
+## Core entities
+
+### Guild
+
+Represents a Discord guild (server).
+
+```go
+type Guild struct {
+    ID                          snowflake.ID
+    Name                        string
+    Icon                        *string
+    OwnerID                     snowflake.ID
+    Roles                       []Role
+    Channels                    []GuildChannel
+    Members                     []Member
+    VerificationLevel           VerificationLevel
+    DefaultMessageNotifications MessageNotificationsLevel
+    ExplicitContentFilter       ExplicitContentFilterLevel
+    Features                    []GuildFeature
+    MFALevel                    MFALevel
+    SystemChannelID             *snowflake.ID
+    PremiumTier                 PremiumTier
+    PremiumSubscriptionCount    int
+    // ... additional fields
+}
+```
+
+<ResponseField name="ID" type="snowflake.ID">
+  Unique identifier for the guild
+</ResponseField>
+
+<ResponseField name="Name" type="string">
+  Name of the guild
+</ResponseField>
+
+<ResponseField name="OwnerID" type="snowflake.ID">
+  ID of the guild owner
+</ResponseField>
+
+<ResponseField name="Features" type="[]GuildFeature">
+  List of guild features (e.g., "COMMUNITY", "VERIFIED")
+</ResponseField>
+
+<ResponseField name="PremiumTier" type="PremiumTier">
+  Server boost level (0-3)
+</ResponseField>
+
+### User
+
+Represents a Discord user.
+
+```go
+type User struct {
+    ID            snowflake.ID
+    Username      string
+    Discriminator string
+    GlobalName    *string
+    Avatar        *string
+    Banner        *string
+    Bot           bool
+    System        bool
+    PublicFlags   UserFlags
+}
+```
+
+<ResponseField name="ID" type="snowflake.ID">
+  Unique identifier for the user
+</ResponseField>
+
+<ResponseField name="Username" type="string">
+  The user's username
+</ResponseField>
+
+<ResponseField name="GlobalName" type="*string">
+  The user's display name (can be nil)
+</ResponseField>
+
+<ResponseField name="Bot" type="bool">
+  Whether the user is a bot
+</ResponseField>
+
+**Methods:**
+
+```go
+func (u User) Tag() string
+```
+Returns a formatted string of "Username#Discriminator", falling back to username if discriminator is "0".
+
+```go
+func (u User) EffectiveName() string
+```
+Returns the global (display) name if set, falling back to the username.
+
+```go
+func (u User) EffectiveAvatarURL(opts ...CDNOpt) string
+```
+Returns the avatar URL if set, falling back to the default avatar URL.
+
+### Message
+
+Represents a message sent in a Discord channel.
+
+```go
+type Message struct {
+    ID                snowflake.ID
+    GuildID           *snowflake.ID
+    ChannelID         snowflake.ID
+    Author            User
+    Content           string
+    Timestamp         time.Time
+    EditedTimestamp   *time.Time
+    TTS               bool
+    MentionEveryone   bool
+    Mentions          []User
+    MentionRoles      []snowflake.ID
+    Attachments       []Attachment
+    Embeds            []Embed
+    Components        []LayoutComponent
+    Reactions         []MessageReaction
+    Pinned            bool
+    Type              MessageType
+    Flags             MessageFlags
+    ReferencedMessage *Message
+}
+```
+
+<ResponseField name="ID" type="snowflake.ID">
+  Unique identifier for the message
+</ResponseField>
+
+<ResponseField name="ChannelID" type="snowflake.ID">
+  ID of the channel the message was sent in
+</ResponseField>
+
+<ResponseField name="Author" type="User">
+  The user who sent the message
+</ResponseField>
+
+<ResponseField name="Content" type="string">
+  The message content
+</ResponseField>
+
+<ResponseField name="Embeds" type="[]Embed">
+  Embedded rich content
+</ResponseField>
+
+<ResponseField name="Components" type="[]LayoutComponent">
+  Interactive message components (buttons, select menus)
+</ResponseField>
+
+**Methods:**
+
+```go
+func (m Message) JumpURL() string
+```
+Returns a URL that can be used to jump to the message in the Discord client.
+
+### Channel
+
+Base interface for all channel types.
+
+```go
+type Channel interface {
+    Type() ChannelType
+    ID() snowflake.ID
+    Name() string
+    CreatedAt() time.Time
+}
+```
+
+#### Channel types
+
+```go
+const (
+    ChannelTypeGuildText ChannelType = iota
+    ChannelTypeDM
+    ChannelTypeGuildVoice
+    ChannelTypeGroupDM
+    ChannelTypeGuildCategory
+    ChannelTypeGuildNews
+    ChannelTypeGuildNewsThread
+    ChannelTypeGuildPublicThread
+    ChannelTypeGuildPrivateThread
+    ChannelTypeGuildStageVoice
+    ChannelTypeGuildDirectory
+    ChannelTypeGuildForum
+    ChannelTypeGuildMedia
+)
+```
+
+#### GuildChannel
+
+Interface for guild-specific channels.
+
+```go
+type GuildChannel interface {
+    Channel
+    GuildID() snowflake.ID
+    Position() int
+    ParentID() *snowflake.ID
+    PermissionOverwrites() PermissionOverwrites
+}
+```
+
+#### MessageChannel
+
+Interface for channels that support messages.
+
+```go
+type MessageChannel interface {
+    Channel
+    LastMessageID() *snowflake.ID
+    LastPinTimestamp() *time.Time
+}
+```
+
+#### GuildTextChannel
+
+Represents a text channel in a guild.
+
+```go
+type GuildTextChannel struct {
+    // Implements Channel, GuildChannel, MessageChannel
+}
+```
+
+**Additional methods:**
+
+```go
+func (c GuildTextChannel) Topic() *string
+```
+Returns the channel topic.
+
+```go
+func (c GuildTextChannel) NSFW() bool
+```
+Returns whether the channel is marked as NSFW.
+
+```go
+func (c GuildTextChannel) RateLimitPerUser() int
+```
+Returns the rate limit per user in seconds.
+
+## Enums and flags
+
+### MessageFlags
+
+Bit flags for message properties.
+
+```go
+const (
+    MessageFlagCrossposted MessageFlags = 1 << iota
+    MessageFlagIsCrosspost
+    MessageFlagSuppressEmbeds
+    MessageFlagSourceMessageDeleted
+    MessageFlagUrgent
+    MessageFlagHasThread
+    MessageFlagEphemeral
+    MessageFlagLoading
+    MessageFlagFailedToMentionSomeRolesInThread
+    MessageFlagSuppressNotifications
+    MessageFlagIsVoiceMessage
+)
+```
+
+**Methods:**
+
+```go
+func (f MessageFlags) Add(bits ...MessageFlags) MessageFlags
+func (f MessageFlags) Remove(bits ...MessageFlags) MessageFlags
+func (f MessageFlags) Has(bits ...MessageFlags) bool
+func (f MessageFlags) Missing(bits ...MessageFlags) bool
+```
+
+### UserFlags
+
+Public flags/badges a user can have.
+
+```go
+const (
+    UserFlagDiscordEmployee UserFlags = 1 << iota
+    UserFlagPartneredServerOwner
+    UserFlagHypeSquadEvents
+    UserFlagBugHunterLevel1
+    UserFlagHouseBravery
+    UserFlagHouseBrilliance
+    UserFlagHouseBalance
+    UserFlagEarlySupporter
+    UserFlagTeamUser
+    UserFlagBugHunterLevel2
+    UserFlagVerifiedBot
+    UserFlagEarlyVerifiedBotDeveloper
+    UserFlagDiscordCertifiedModerator
+    UserFlagBotHTTPInteractions
+)
+```
+
+### SystemChannelFlags
+
+Settings for the guild's system channel.
+
+```go
+const (
+    SystemChannelFlagSuppressJoinNotifications SystemChannelFlags = 1 << iota
+    SystemChannelFlagSuppressPremiumSubscriptions
+    SystemChannelFlagSuppressGuildReminderNotifications
+    SystemChannelFlagSuppressJoinNotificationReplies
+    SystemChannelFlagSuppressRoleSubscriptionPurchaseNotifications
+    SystemChannelFlagSuppressRoleSubscriptionPurchaseNotificationReplies
+)
+```
+
+## Guild features
+
+```go
+const (
+    GuildFeatureAnimatedBanner        GuildFeature = "ANIMATED_BANNER"
+    GuildFeatureAnimatedIcon          GuildFeature = "ANIMATED_ICON"
+    GuildFeatureAutoModeration        GuildFeature = "AUTO_MODERATION"
+    GuildFeatureBanner                GuildFeature = "BANNER"
+    GuildFeatureCommunity             GuildFeature = "COMMUNITY"
+    GuildFeatureDiscoverable          GuildFeature = "DISCOVERABLE"
+    GuildFeaturePartnered             GuildFeature = "PARTNERED"
+    GuildFeatureVerified              GuildFeature = "VERIFIED"
+    GuildFeatureVanityURL             GuildFeature = "VANITY_URL"
+    GuildFeatureWelcomeScreenEnabled  GuildFeature = "WELCOME_SCREEN_ENABLED"
+    // ... and more
+)
+```
+
+## Verification levels
+
+```go
+const (
+    VerificationLevelNone VerificationLevel = iota
+    VerificationLevelLow
+    VerificationLevelMedium
+    VerificationLevelHigh
+    VerificationLevelVeryHigh
+)
+```
+
+## Premium tiers
+
+```go
+const (
+    PremiumTierNone PremiumTier = iota
+    PremiumTier1
+    PremiumTier2
+    PremiumTier3
+)
+```

@@ -1,0 +1,496 @@
+---
+title: Basic concepts
+description: Understand the core architecture and key concepts of DisGo
+---
+
+# Basic concepts
+
+DisGo is built around a modular architecture that separates concerns into distinct components. Understanding these core concepts will help you build robust Discord bots.
+
+## Architecture overview
+
+<CardGroup cols={2}>
+  <Card title="Client" icon="cube" href="/core/client">
+    The high-level interface that combines all components
+  </Card>
+  <Card title="Gateway" icon="wifi" href="/core/gateway">
+    WebSocket connection for real-time events
+  </Card>
+  <Card title="REST" icon="globe" href="/api/rest">
+    HTTP client for API requests
+  </Card>
+  <Card title="Events" icon="bolt" href="/core/events">
+    Type-safe event handling system
+  </Card>
+</CardGroup>
+
+## The Client
+
+The `bot.Client` is the central component of DisGo. It combines the Gateway, REST API, event system, cache, and optional features like sharding and voice into one cohesive interface.
+
+### Client structure
+
+```go
+type Client struct {
+    Token                 string
+    ApplicationID         snowflake.ID
+    Logger                *slog.Logger
+    Rest                  rest.Rest
+    EventManager          EventManager
+    Gateway               gateway.Gateway
+    ShardManager          sharding.ShardManager
+    HTTPServer            httpserver.Server
+    VoiceManager          voice.Manager
+    Caches                cache.Caches
+    MemberChunkingManager MemberChunkingManager
+}
+```
+
+Each component serves a specific purpose and can be configured or replaced independently.
+
+### Creating a client
+
+The most common way to create a client is using `disgo.New()` with configuration options:
+
+```go
+client, err := disgo.New(token,
+    // Configure Gateway
+    bot.WithGatewayConfigOpts(
+        gateway.WithIntents(gateway.IntentGuilds, gateway.IntentGuildMessages),
+    ),
+    // Add event listeners
+    bot.WithEventListenerFunc(myEventHandler),
+    // Configure logging
+    bot.WithLogger(customLogger),
+    // Configure cache
+    bot.WithCacheConfigOpts(cache.WithCaches(cache.FlagsAll)),
+)
+```
+
+<Note>
+  DisGo uses the **functional options pattern** for configuration. Each `With*` function returns a configuration option that modifies the client.
+</Note>
+
+## Gateway connection
+
+The Gateway is a WebSocket connection to Discord that allows your bot to receive real-time events. It's responsible for:
+
+- Establishing and maintaining the WebSocket connection
+- Sending and receiving Gateway messages
+- Handling heartbeats and reconnection
+- Managing connection state
+
+### Gateway lifecycle
+
+<Steps>
+  <Step title="Connect">
+    Open the Gateway connection with `client.OpenGateway(ctx)`.
+  </Step>
+  
+  <Step title="Identify">
+    The Gateway sends an Identify payload with your token and intents.
+  </Step>
+  
+  <Step title="Ready">
+    Discord sends a Ready event with your bot's information and initial state.
+  </Step>
+  
+  <Step title="Events">
+    Your bot receives events in real-time as they occur.
+  </Step>
+  
+  <Step title="Heartbeat">
+    The Gateway sends periodic heartbeats to keep the connection alive.
+  </Step>
+</Steps>
+
+### Gateway status
+
+The Gateway progresses through several states:
+
+```go
+const (
+    StatusUnconnected     // Initial state
+    StatusConnecting      // Establishing connection
+    StatusWaitingForHello // Waiting for Hello opcode
+    StatusIdentifying     // Sending Identify
+    StatusWaitingForReady // Waiting for Ready event
+    StatusReady           // Fully connected and ready
+    StatusDisconnected    // Disconnected
+)
+```
+
+### Gateway intents
+
+**Intents** tell Discord which events you want to receive. This reduces bandwidth and improves performance by filtering out unwanted events.
+
+```go
+gateway.WithIntents(
+    gateway.IntentGuilds,              // Guild lifecycle events
+    gateway.IntentGuildMessages,        // Message events in guilds
+    gateway.IntentGuildMessageReactions, // Reaction events
+    gateway.IntentDirectMessages,       // DM events
+    gateway.IntentMessageContent,       // Message content (privileged)
+)
+```
+
+<Warning>
+  **Privileged intents** (`MessageContent`, `GuildMembers`, `GuildPresences`) must be enabled in the Discord Developer Portal and require approval for verified bots.
+</Warning>
+
+## REST API
+
+The REST client handles HTTP requests to Discord's API. It provides methods for:
+
+- Creating, updating, and deleting resources
+- Fetching data from Discord
+- Managing rate limits automatically
+- Handling pagination
+
+Access the REST client through `client.Rest`.
+
+### Making REST requests
+
+```go
+// Send a message
+message, err := client.Rest.CreateMessage(
+    channelID,
+    discord.NewMessageCreateBuilder().
+        SetContent("Hello, Discord!").
+        SetEmbeds(myEmbed).
+        Build(),
+)
+
+// Get guild information
+guild, err := client.Rest.GetGuild(guildID, true)
+
+// Update a role
+role, err := client.Rest.UpdateRole(
+    guildID,
+    roleID,
+    discord.RoleUpdate{
+        Name:  omit.New("New Role Name"),
+        Color: omit.New(0xFF0000),
+    },
+)
+```
+
+### Rate limiting
+
+DisGo automatically handles Discord's rate limits:
+
+- **Per-route rate limits**: Managed automatically per endpoint
+- **Global rate limits**: Respected across all requests
+- **Retry-After**: Automatically waits when rate limited
+
+```go
+// Configure rate limiter behavior
+bot.WithRestConfigOpts(
+    rest.WithRateLimiter(customRateLimiter),
+)
+```
+
+<Info>
+  DisGo queues requests when rate limited, so you don't need to handle rate limits in your code.
+</Info>
+
+## Event system
+
+DisGo's event system is type-safe and flexible. Events are dispatched when Gateway messages are received, allowing you to react to changes in Discord.
+
+### Event types
+
+Common events include:
+
+| Event | Description |
+|-------|-------------|
+| `MessageCreate` | New message sent |
+| `MessageUpdate` | Message edited |
+| `MessageDelete` | Message deleted |
+| `GuildCreate` | Guild became available |
+| `GuildMemberAdd` | Member joined guild |
+| `GuildMemberRemove` | Member left guild |
+| `InteractionCreate` | Interaction received |
+| `Ready` | Bot connected and ready |
+
+### Listening for events
+
+There are several patterns for handling events:
+
+<CodeGroup>
+
+```go Function listener
+// Simple function listener
+bot.WithEventListenerFunc(func(event *events.MessageCreate) {
+    if event.Message.Content == "!hello" {
+        client.Rest.CreateMessage(
+            event.ChannelID,
+            discord.NewMessageCreateBuilder().
+                SetContent("Hello!").
+                Build(),
+        )
+    }
+})
+```
+
+```go Interface listener
+// Implement EventListener interface
+type MyHandler struct {
+    client *bot.Client
+}
+
+func (h *MyHandler) OnEvent(event bot.Event) {
+    switch e := event.(type) {
+    case *events.MessageCreate:
+        h.handleMessage(e)
+    case *events.Ready:
+        h.handleReady(e)
+    }
+}
+
+client.AddEventListeners(&MyHandler{client: client})
+```
+
+```go Typed listener
+// Use type-safe listener creator
+listener := bot.NewListenerFunc(func(event *events.MessageCreate) {
+    // Type-safe handling
+})
+
+client.AddEventListeners(listener)
+```
+
+```go Channel listener
+// Channel-based event handling
+eventChan := make(chan *events.MessageCreate, 100)
+client.AddEventListeners(bot.NewListenerChan(eventChan))
+
+go func() {
+    for event := range eventChan {
+        // Process events from channel
+    }
+}()
+```
+
+</CodeGroup>
+
+### Event data
+
+All events implement the `Event` interface:
+
+```go
+type Event interface {
+    Client() *bot.Client        // Access to the client
+    SequenceNumber() int        // Gateway sequence number
+}
+```
+
+Each event type provides specific data:
+
+```go
+func handleMessage(event *events.MessageCreate) {
+    // Access message data
+    content := event.Message.Content
+    author := event.Message.Author
+    channelID := event.ChannelID
+    
+    // Access client
+    client := event.Client()
+    
+    // Send response
+    client.Rest.CreateMessage(channelID, ...)
+}
+```
+
+## Cache system
+
+DisGo includes a built-in cache to store Discord entities locally, reducing API calls and improving performance.
+
+### Cached entities
+
+The cache can store:
+
+- Guilds and their properties
+- Channels
+- Members
+- Roles
+- Messages
+- Users
+- Voice states
+- Presences
+
+### Configuring caches
+
+```go
+client, err := disgo.New(token,
+    bot.WithCacheConfigOpts(
+        // Cache everything
+        cache.WithCaches(cache.FlagsAll),
+        
+        // Or select specific caches
+        cache.WithCaches(
+            cache.FlagGuilds |
+            cache.FlagChannels |
+            cache.FlagMembers,
+        ),
+    ),
+)
+```
+
+### Using the cache
+
+```go
+// Get from cache
+if guild, ok := client.Caches.Guild(guildID); ok {
+    fmt.Println("Guild name:", guild.Name)
+}
+
+// Get all guilds
+guilds := client.Caches.Guilds()
+
+// Get channel
+if channel, ok := client.Caches.Channel(channelID); ok {
+    fmt.Println("Channel name:", channel.Name())
+}
+```
+
+<Tip>
+  The cache is automatically updated by Gateway events. You rarely need to manually populate it.
+</Tip>
+
+### Custom cache implementations
+
+You can provide your own cache implementation:
+
+```go
+type MyCache struct {
+    // Your custom cache logic
+}
+
+func (c *MyCache) Guild(id snowflake.ID) (discord.Guild, bool) {
+    // Custom implementation
+}
+
+bot.WithCache(cache.NewWithCaches(myCustomCache))
+```
+
+## Sharding
+
+When your bot is in many guilds (typically 2,500+), you need **sharding** to split the Gateway connection across multiple shards.
+
+### Why shard?
+
+- Discord requires sharding for large bots
+- Distributes load across connections
+- Improves reliability and scalability
+- Each shard handles a subset of guilds
+
+### Using the ShardManager
+
+```go
+client, err := disgo.New(token,
+    // Use ShardManager instead of Gateway
+    bot.WithShardManagerConfigOpts(
+        // Auto-detect shard count from Discord
+        sharding.WithAutoSharding(),
+        
+        // Or specify manually
+        sharding.WithShardCount(4),
+        sharding.WithShardIDs(0, 1, 2, 3),
+        
+        // Configure gateway options for all shards
+        sharding.WithGatewayConfigOpts(
+            gateway.WithIntents(gateway.IntentGuilds),
+        ),
+    ),
+)
+
+// Open all shards
+if err := client.OpenShardManager(ctx); err != nil {
+    panic(err)
+}
+```
+
+### Accessing specific shards
+
+```go
+// Get shard for a guild
+shard, err := client.Shard(guildID)
+
+// Get shard by ID
+shard := client.ShardManager.Shard(0)
+
+// Iterate all shards
+for _, shard := range client.ShardManager.Shards() {
+    fmt.Printf("Shard %d status: %s\n", shard.ShardID(), shard.Status())
+}
+```
+
+<Note>
+  Discord automatically assigns guilds to shards. You don't need to manage shard assignment yourself.
+</Note>
+
+## HTTP Interactions
+
+For high-traffic bots, you can handle interactions via HTTP instead of the Gateway:
+
+```go
+client, err := disgo.New(token,
+    bot.WithHTTPServerConfigOpts(
+        httpserver.WithURL("https://yourbot.com/interactions"),
+        httpserver.WithPublicKey("your_public_key"),
+    ),
+)
+
+// Start HTTP server
+if err := client.HTTPServer.Start(); err != nil {
+    panic(err)
+}
+```
+
+HTTP interactions:
+- Reduce Gateway load
+- Scale horizontally more easily
+- Required for interaction-only bots
+
+## Logging
+
+DisGo uses Go's standard `log/slog` package for structured logging:
+
+```go
+import "log/slog"
+
+// Create custom logger
+logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
+    Level: slog.LevelDebug,
+}))
+
+client, err := disgo.New(token,
+    bot.WithLogger(logger),
+)
+```
+
+Log levels:
+- `Debug`: Detailed diagnostic information
+- `Info`: General informational messages
+- `Warn`: Warning messages
+- `Error`: Error messages
+
+## Next steps
+
+Now that you understand DisGo's core concepts, explore more advanced topics:
+
+<CardGroup cols={2}>
+  <Card title="Slash commands" icon="slash" href="/guides/slash-commands">
+    Build modern application commands
+  </Card>
+  <Card title="Message components" icon="grid" href="/guides/message-components">
+    Create interactive buttons and menus
+  </Card>
+  <Card title="Voice connections" icon="microphone" href="/advanced/voice">
+    Connect to voice channels
+  </Card>
+  <Card title="Examples" icon="code" href="https://github.com/disgoorg/disgo/tree/master/_examples">
+    Browse working examples
+  </Card>
+</CardGroup>

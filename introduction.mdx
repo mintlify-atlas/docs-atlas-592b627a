@@ -1,0 +1,120 @@
+---
+title: Introduction
+description: A modular Golang Discord API wrapper for building powerful Discord bots
+---
+
+# Welcome to DisGo
+
+DisGo is a comprehensive [Discord](https://discord.com) API wrapper written in [Golang](https://golang.org/) that provides a consistent, modular, and customizable foundation for building Discord bots. Built with a higher-level abstraction than other wrappers, DisGo simplifies bot development while giving you full control over Discord's features.
+
+Whether you're building a simple ping-pong bot or a complex application with sharding, voice capabilities, and HTTP interactions, DisGo provides all the tools you need in a clean, Go-idiomatic interface.
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Build your first bot in minutes
+  </Card>
+  <Card title="Basic concepts" icon="book" href="/basic-concepts">
+    Learn the fundamentals of DisGo
+  </Card>
+  <Card title="Installation" icon="download" href="/installation">
+    Set up DisGo in your project
+  </Card>
+  <Card title="Examples" icon="code" href="https://github.com/disgoorg/disgo/tree/master/_examples">
+    Explore working examples
+  </Card>
+</CardGroup>
+
+## Key features
+
+DisGo provides comprehensive coverage of Discord's API with a focus on developer experience:
+
+<AccordionGroup>
+  <Accordion title="Complete REST API coverage" icon="globe">
+    Full support for all Discord REST API endpoints, including:
+    - Guilds, channels, and messages
+    - Users, roles, and permissions
+    - Application commands and interactions
+    - Webhooks, invites, and OAuth2
+    - Guild templates, stickers, and emojis
+    - Auto moderation and scheduled events
+  </Accordion>
+
+  <Accordion title="Real-time Gateway connection" icon="wifi">
+    Built-in WebSocket support for real-time events:
+    - Automatic reconnection and resume
+    - Gateway intents configuration
+    - Event-driven architecture
+    - Built-in rate limiting
+  </Accordion>
+
+  <Accordion title="Scalability with sharding" icon="server">
+    Scale your bot across multiple shards:
+    - Automatic shard management
+    - Load balancing across shards
+    - Per-shard event handling
+    - Shard-aware guild routing
+  </Accordion>
+
+  <Accordion title="Advanced interactions" icon="hand-pointer">
+    Full support for modern Discord interactions:
+    - Slash commands, user commands, and message commands
+    - Interactive message components (buttons, select menus)
+    - Modal dialogs for user input
+    - HTTP-based interaction handling
+    - Autocomplete support
+  </Accordion>
+
+  <Accordion title="Voice and audio" icon="microphone">
+    Connect to voice channels and stream audio:
+    - Voice channel connections
+    - Audio sending and receiving
+    - End-to-end encryption (DAVE protocol)
+    - Opus codec support
+  </Accordion>
+
+  <Accordion title="Type-safe and modular" icon="puzzle-piece">
+    Go-native design with flexibility:
+    - Fully typed structs and interfaces
+    - Modular components you can swap out
+    - Customizable caching strategies
+    - Structured logging with slog
+  </Accordion>
+</AccordionGroup>
+
+## Architecture highlights
+
+DisGo is designed with modularity in mind. The library is organized into clear, focused packages:
+
+- **bot** - High-level client that combines all components
+- **gateway** - WebSocket connection for real-time events
+- **rest** - HTTP client for API requests
+- **events** - Type-safe event handling system
+- **cache** - Configurable caching layer
+- **sharding** - Automatic shard management
+- **voice** - Voice connection handling
+- **httpserver** - HTTP-based interaction handling
+
+<Note>
+  DisGo requires **Go 1.24.0** or higher. The library uses modern Go features including generics for type-safe event handling.
+</Note>
+
+## Community and support
+
+DisGo is actively maintained with a growing community:
+
+- **Discord Server**: Join the [official Discord](https://discord.gg/TewhTfDpvW) for help and discussions
+- **GitHub**: Report issues and contribute on [GitHub](https://github.com/disgoorg/disgo)
+- **Documentation**: API reference available at [pkg.go.dev](https://pkg.go.dev/github.com/disgoorg/disgo)
+
+<CardGroup cols={2}>
+  <Card title="Bot template" icon="template" href="https://github.com/disgoorg/bot-template">
+    Start with a production-ready template
+  </Card>
+  <Card title="DisGolink" icon="music" href="https://github.com/disgoorg/disgolink">
+    Add music capabilities with Lavalink
+  </Card>
+</CardGroup>
+
+## Ready to get started?
+
+Jump into the [quickstart guide](/quickstart) to build your first bot, or learn about [core concepts](/basic-concepts) to understand how DisGo works under the hood.

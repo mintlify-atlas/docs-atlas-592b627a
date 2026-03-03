@@ -1,0 +1,430 @@
+---
+title: HTTP server
+description: HTTP server for receiving Discord interactions via webhooks
+---
+
+The `httpserver` package provides an HTTP server for receiving Discord interactions through outgoing webhooks, with built-in request verification and interaction handling.
+
+## Installation
+
+```go
+import "github.com/disgoorg/disgo/httpserver"
+```
+
+## Server
+
+### New
+
+Creates a new HTTP server for handling Discord interactions.
+
+```go
+func New(
+    publicKey string,
+    eventHandlerFunc EventHandlerFunc,
+    opts ...ConfigOpt
+) (Server, error)
+```
+
+<ParamField path="publicKey" type="string" required>
+  Your application's public key from the Discord Developer Portal (hex-encoded)
+</ParamField>
+
+<ParamField path="eventHandlerFunc" type="EventHandlerFunc" required>
+  Function to handle incoming interactions
+</ParamField>
+
+<ParamField path="opts" type="...ConfigOpt">
+  Optional configuration options
+</ParamField>
+
+### Server interface
+
+```go
+type Server interface {
+    // Start starts the HTTP server
+    Start()
+
+    // Close closes the HTTP server
+    Close(ctx context.Context)
+}
+```
+
+## Event handling
+
+### EventHandlerFunc
+
+Function signature for handling interaction events.
+
+```go
+type EventHandlerFunc func(responseFunc RespondFunc, event EventInteractionCreate)
+```
+
+<ParamField path="responseFunc" type="RespondFunc" required>
+  Function to call to respond to the interaction
+</ParamField>
+
+<ParamField path="event" type="EventInteractionCreate" required>
+  The interaction event data
+</ParamField>
+
+### RespondFunc
+
+Function signature for responding to interactions.
+
+```go
+type RespondFunc func(response discord.InteractionResponse) error
+```
+
+<ParamField path="response" type="discord.InteractionResponse" required>
+  The interaction response to send
+</ParamField>
+
+### EventInteractionCreate
+
+Represents an incoming interaction event.
+
+```go
+type EventInteractionCreate struct {
+    discord.Interaction
+}
+```
+
+<ResponseField name="Interaction" type="discord.Interaction">
+  The underlying Discord interaction (can be any interaction type)
+</ResponseField>
+
+## Request verification
+
+### VerifyRequest
+
+Verifies that a request is from Discord using Ed25519 signature verification.
+
+```go
+func VerifyRequest(verifier Verifier, r *http.Request, key PublicKey) bool
+```
+
+<ParamField path="verifier" type="Verifier" required>
+  The verifier implementation to use
+</ParamField>
+
+<ParamField path="r" type="*http.Request" required>
+  The HTTP request to verify
+</ParamField>
+
+<ParamField path="key" type="PublicKey" required>
+  Your application's public key (decoded from hex)
+</ParamField>
+
+Returns `true` if the request signature is valid, `false` otherwise.
+
+### Verifier interface
+
+```go
+type Verifier interface {
+    // Verify verifies the signature of the message using the public key
+    Verify(publicKey PublicKey, message []byte, sig []byte) bool
+
+    // SignatureSize is the size, in bytes, of signatures
+    SignatureSize() int
+}
+```
+
+### DefaultVerifier
+
+The default Ed25519 signature verifier.
+
+```go
+type DefaultVerifier struct{}
+
+func (DefaultVerifier) Verify(publicKey PublicKey, message []byte, sig []byte) bool
+
+func (DefaultVerifier) SignatureSize() int
+```
+
+### PublicKey
+
+Type alias for Ed25519 public keys.
+
+```go
+type PublicKey = []byte
+```
+
+## Handler function
+
+### HandleInteraction
+
+Creates an `http.HandlerFunc` for handling Discord interactions.
+
+```go
+func HandleInteraction(
+    verifier Verifier,
+    publicKey PublicKey,
+    logger *slog.Logger,
+    handleFunc EventHandlerFunc
+) http.HandlerFunc
+```
+
+<ParamField path="verifier" type="Verifier" required>
+  The signature verifier
+</ParamField>
+
+<ParamField path="publicKey" type="PublicKey" required>
+  Your application's public key
+</ParamField>
+
+<ParamField path="logger" type="*slog.Logger" required>
+  Logger for request/response logging
+</ParamField>
+
+<ParamField path="handleFunc" type="EventHandlerFunc" required>
+  Function to handle verified interactions
+</ParamField>
+
+This function automatically:
+- Verifies the request signature
+- Parses the interaction payload
+- Handles interaction timeouts (3 seconds)
+- Sends the response back to Discord
+
+## Configuration
+
+### WithLogger
+
+Sets a custom logger.
+
+```go
+func WithLogger(logger *slog.Logger) ConfigOpt
+```
+
+### WithHTTPServer
+
+Sets a custom `http.Server` instance.
+
+```go
+func WithHTTPServer(httpServer *http.Server) ConfigOpt
+```
+
+### WithServeMux
+
+Sets a custom `http.ServeMux`.
+
+```go
+func WithServeMux(serveMux *http.ServeMux) ConfigOpt
+```
+
+### WithURL
+
+Sets the URL path for the interaction endpoint.
+
+```go
+func WithURL(url string) ConfigOpt
+```
+
+<ParamField path="url" type="string" required>
+  The endpoint path (default: "/interactions/callback")
+</ParamField>
+
+### WithAddress
+
+Sets the server address.
+
+```go
+func WithAddress(address string) ConfigOpt
+```
+
+<ParamField path="address" type="string" required>
+  The address to listen on (default: ":80")
+</ParamField>
+
+### WithTLS
+
+Enables TLS with certificate and key files.
+
+```go
+func WithTLS(certFile string, keyFile string) ConfigOpt
+```
+
+<ParamField path="certFile" type="string" required>
+  Path to the TLS certificate file
+</ParamField>
+
+<ParamField path="keyFile" type="string" required>
+  Path to the TLS key file
+</ParamField>
+
+### WithVerifier
+
+Sets a custom signature verifier.
+
+```go
+func WithVerifier(verifier Verifier) ConfigOpt
+```
+
+## Example usage
+
+### Basic server
+
+```go
+package main
+
+import (
+    "context"
+    "log"
+    "log/slog"
+    "os"
+    "os/signal"
+    "syscall"
+
+    "github.com/disgoorg/disgo/discord"
+    "github.com/disgoorg/disgo/httpserver"
+)
+
+func main() {
+    publicKey := os.Getenv("PUBLIC_KEY")
+
+    server, err := httpserver.New(publicKey, handleInteraction,
+        httpserver.WithAddress(":8080"),
+        httpserver.WithURL("/interactions"),
+        httpserver.WithLogger(slog.Default()),
+    )
+    if err != nil {
+        log.Fatal("failed to create server: ", err)
+    }
+
+    server.Start()
+    log.Println("Server started on :8080")
+
+    s := make(chan os.Signal, 1)
+    signal.Notify(s, syscall.SIGINT, syscall.SIGTERM)
+    <-s
+
+    server.Close(context.TODO())
+}
+
+func handleInteraction(respond httpserver.RespondFunc, event httpserver.EventInteractionCreate) {
+    switch data := event.Data.(type) {
+    case discord.SlashCommandInteractionData:
+        err := respond(discord.InteractionResponse{
+            Type: discord.InteractionResponseTypeCreateMessage,
+            Data: discord.MessageCreate{
+                Content: "Hello from DisGo HTTP server!",
+            },
+        })
+        if err != nil {
+            log.Println("failed to respond:", err)
+        }
+    }
+}
+```
+
+### With TLS
+
+```go
+server, err := httpserver.New(publicKey, handleInteraction,
+    httpserver.WithAddress(":443"),
+    httpserver.WithTLS("cert.pem", "key.pem"),
+)
+if err != nil {
+    log.Fatal(err)
+}
+
+server.Start()
+```
+
+### Handling different interaction types
+
+```go
+func handleInteraction(respond httpserver.RespondFunc, event httpserver.EventInteractionCreate) {
+    switch data := event.Data.(type) {
+    case discord.SlashCommandInteractionData:
+        handleSlashCommand(respond, event, data)
+
+    case discord.ComponentInteractionData:
+        handleComponent(respond, event, data)
+
+    case discord.ModalSubmitInteractionData:
+        handleModalSubmit(respond, event, data)
+    }
+}
+
+func handleSlashCommand(
+    respond httpserver.RespondFunc,
+    event httpserver.EventInteractionCreate,
+    data discord.SlashCommandInteractionData,
+) {
+    err := respond(discord.InteractionResponse{
+        Type: discord.InteractionResponseTypeCreateMessage,
+        Data: discord.MessageCreate{
+            Content: "Command received: " + data.CommandName(),
+        },
+    })
+    if err != nil {
+        log.Println("failed to respond:", err)
+    }
+}
+
+func handleComponent(
+    respond httpserver.RespondFunc,
+    event httpserver.EventInteractionCreate,
+    data discord.ComponentInteractionData,
+) {
+    err := respond(discord.InteractionResponse{
+        Type: discord.InteractionResponseTypeUpdateMessage,
+        Data: discord.MessageUpdate{
+            Content: discord.NewNullablePtr("Button clicked!"),
+        },
+    })
+    if err != nil {
+        log.Println("failed to respond:", err)
+    }
+}
+
+func handleModalSubmit(
+    respond httpserver.RespondFunc,
+    event httpserver.EventInteractionCreate,
+    data discord.ModalSubmitInteractionData,
+) {
+    err := respond(discord.InteractionResponse{
+        Type: discord.InteractionResponseTypeCreateMessage,
+        Data: discord.MessageCreate{
+            Content: "Modal submitted!",
+            Flags:   discord.MessageFlagEphemeral,
+        },
+    })
+    if err != nil {
+        log.Println("failed to respond:", err)
+    }
+}
+```
+
+### Deferred responses
+
+```go
+func handleInteraction(respond httpserver.RespondFunc, event httpserver.EventInteractionCreate) {
+    // Acknowledge the interaction immediately
+    err := respond(discord.InteractionResponse{
+        Type: discord.InteractionResponseTypeDeferredCreateMessage,
+    })
+    if err != nil {
+        log.Println("failed to defer:", err)
+        return
+    }
+
+    // Process the command in the background
+    go func() {
+        // Do some long-running work...
+        time.Sleep(5 * time.Second)
+
+        // Follow up with the actual response using the REST API
+        // You'll need to use the rest client to edit the original response
+    }()
+}
+```
+
+## Security notes
+
+- Always verify requests using the provided verification mechanism
+- Keep your public key secure and never commit it to version control
+- Use environment variables or secure configuration management for sensitive data
+- The server automatically rejects requests with invalid signatures
+- Interactions must be responded to within 3 seconds or they will timeout

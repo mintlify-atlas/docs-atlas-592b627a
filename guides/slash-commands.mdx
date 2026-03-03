@@ -1,0 +1,341 @@
+---
+title: Slash commands
+description: Create and handle Discord application commands
+---
+
+Slash commands are Discord's modern way of handling bot commands. They provide autocomplete, validation, and a better user experience than traditional text commands.
+
+## Creating your first slash command
+
+<Steps>
+
+<Step title="Define your commands">
+
+First, define the commands you want to create:
+
+```go
+var commands = []discord.ApplicationCommandCreate{
+    discord.SlashCommandCreate{
+        Name:        "say",
+        Description: "says what you say",
+        Options: []discord.ApplicationCommandOption{
+            discord.ApplicationCommandOptionString{
+                Name:        "message",
+                Description: "What to say",
+                Required:    true,
+            },
+            discord.ApplicationCommandOptionBool{
+                Name:        "ephemeral",
+                Description: "If the response should only be visible to you",
+                Required:    true,
+            },
+        },
+    },
+}
+```
+
+</Step>
+
+<Step title="Register the commands">
+
+Register your commands with Discord after creating your client:
+
+```go
+// For guild-specific commands (faster, recommended for development)
+if _, err = client.Rest.SetGuildCommands(client.ApplicationID, guildID, commands); err != nil {
+    slog.Error("error while registering commands", slog.Any("err", err))
+}
+
+// Or for global commands (slower, up to 1 hour to propagate)
+if _, err = client.Rest.SetGlobalCommands(client.ApplicationID, commands); err != nil {
+    slog.Error("error while registering commands", slog.Any("err", err))
+}
+```
+
+<Info>
+Guild commands update instantly, while global commands can take up to an hour to propagate. Use guild commands during development.
+</Info>
+
+</Step>
+
+<Step title="Handle command interactions">
+
+Add an event listener to handle when users run your commands:
+
+```go
+client, err := disgo.New(token,
+    bot.WithDefaultGateway(),
+    bot.WithEventListenerFunc(commandListener),
+)
+
+func commandListener(event *events.ApplicationCommandInteractionCreate) {
+    data := event.SlashCommandInteractionData()
+    if data.CommandName() == "say" {
+        err := event.CreateMessage(discord.MessageCreate{
+            Content: data.String("message"),
+            Flags: discord.MessageFlags(
+                data.Bool("ephemeral"),
+            ),
+        })
+        if err != nil {
+            slog.Error("error on sending response", slog.Any("err", err))
+        }
+    }
+}
+```
+
+</Step>
+
+</Steps>
+
+## Complete example
+
+Here's a complete working example:
+
+```go
+package main
+
+import (
+    "context"
+    "log/slog"
+    "os"
+    "os/signal"
+    "syscall"
+
+    "github.com/disgoorg/snowflake/v2"
+    "github.com/disgoorg/disgo"
+    "github.com/disgoorg/disgo/bot"
+    "github.com/disgoorg/disgo/discord"
+    "github.com/disgoorg/disgo/events"
+)
+
+var (
+    token   = os.Getenv("disgo_token")
+    guildID = snowflake.GetEnv("disgo_guild_id")
+
+    commands = []discord.ApplicationCommandCreate{
+        discord.SlashCommandCreate{
+            Name:        "say",
+            Description: "says what you say",
+            Options: []discord.ApplicationCommandOption{
+                discord.ApplicationCommandOptionString{
+                    Name:        "message",
+                    Description: "What to say",
+                    Required:    true,
+                },
+                discord.ApplicationCommandOptionBool{
+                    Name:        "ephemeral",
+                    Description: "If the response should only be visible to you",
+                    Required:    true,
+                },
+            },
+        },
+    }
+)
+
+func main() {
+    client, err := disgo.New(token,
+        bot.WithDefaultGateway(),
+        bot.WithEventListenerFunc(commandListener),
+    )
+    if err != nil {
+        slog.Error("error while building disgo instance", slog.Any("err", err))
+        return
+    }
+
+    defer client.Close(context.TODO())
+
+    if _, err = client.Rest.SetGuildCommands(client.ApplicationID, guildID, commands); err != nil {
+        slog.Error("error while registering commands", slog.Any("err", err))
+    }
+
+    if err = client.OpenGateway(context.TODO()); err != nil {
+        slog.Error("error while connecting to gateway", slog.Any("err", err))
+    }
+
+    slog.Info("bot is now running. Press CTRL-C to exit.")
+    s := make(chan os.Signal, 1)
+    signal.Notify(s, syscall.SIGINT, syscall.SIGTERM, os.Interrupt)
+    <-s
+}
+
+func commandListener(event *events.ApplicationCommandInteractionCreate) {
+    data := event.SlashCommandInteractionData()
+    if data.CommandName() == "say" {
+        err := event.CreateMessage(discord.NewMessageCreate().
+            WithContent(data.String("message")).
+            WithEphemeral(data.Bool("ephemeral")),
+        )
+        if err != nil {
+            slog.Error("error on sending response", slog.Any("err", err))
+        }
+    }
+}
+```
+
+## Command options
+
+DisGo supports all Discord command option types:
+
+<CodeGroup>
+
+```go String Option
+discord.ApplicationCommandOptionString{
+    Name:        "text",
+    Description: "Enter some text",
+    Required:    true,
+    MaxLength:   100,
+    MinLength:   1,
+}
+```
+
+```go Integer Option
+discord.ApplicationCommandOptionInt{
+    Name:        "number",
+    Description: "Enter a number",
+    Required:    false,
+    MaxValue:    100,
+    MinValue:    1,
+}
+```
+
+```go Boolean Option
+discord.ApplicationCommandOptionBool{
+    Name:        "enabled",
+    Description: "Enable this feature",
+    Required:    false,
+}
+```
+
+```go User Option
+discord.ApplicationCommandOptionUser{
+    Name:        "target",
+    Description: "Select a user",
+    Required:    true,
+}
+```
+
+```go Channel Option
+discord.ApplicationCommandOptionChannel{
+    Name:        "channel",
+    Description: "Select a channel",
+    Required:    true,
+    ChannelTypes: []discord.ChannelType{
+        discord.ChannelTypeGuildText,
+    },
+}
+```
+
+```go Role Option
+discord.ApplicationCommandOptionRole{
+    Name:        "role",
+    Description: "Select a role",
+    Required:    true,
+}
+```
+
+</CodeGroup>
+
+## Subcommands and groups
+
+You can organize commands into subcommands and groups:
+
+```go
+discord.SlashCommandCreate{
+    Name:        "admin",
+    Description: "Admin commands",
+    Options: []discord.ApplicationCommandOption{
+        discord.ApplicationCommandOptionSubCommandGroup{
+            Name:        "user",
+            Description: "User management",
+            Options: []discord.ApplicationCommandOptionSubCommand{
+                {
+                    Name:        "ban",
+                    Description: "Ban a user",
+                    Options: []discord.ApplicationCommandOption{
+                        discord.ApplicationCommandOptionUser{
+                            Name:        "target",
+                            Description: "User to ban",
+                            Required:    true,
+                        },
+                    },
+                },
+                {
+                    Name:        "kick",
+                    Description: "Kick a user",
+                    Options: []discord.ApplicationCommandOption{
+                        discord.ApplicationCommandOptionUser{
+                            Name:        "target",
+                            Description: "User to kick",
+                            Required:    true,
+                        },
+                    },
+                },
+            },
+        },
+    },
+}
+```
+
+## Localization
+
+You can localize command names and descriptions:
+
+```go
+discord.SlashCommandCreate{
+    Name: "say",
+    NameLocalizations: map[discord.Locale]string{
+        discord.LocaleEnglishGB: "say",
+        discord.LocaleGerman:    "sagen",
+        discord.LocaleFrench:    "dire",
+    },
+    Description: "says what you say",
+    DescriptionLocalizations: map[discord.Locale]string{
+        discord.LocaleEnglishGB: "says what you say",
+        discord.LocaleGerman:    "sagt was du sagst",
+        discord.LocaleFrench:    "dit ce que vous dites",
+    },
+}
+```
+
+## Using the handler package
+
+DisGo provides a router-style handler for cleaner command organization:
+
+```go
+import "github.com/disgoorg/disgo/handler"
+
+r := handler.New()
+r.SlashCommand("/say", handleSay)
+r.SlashCommand("/admin/user/ban", handleBan)
+
+client, err := disgo.New(token,
+    bot.WithDefaultGateway(),
+    bot.WithEventListeners(r),
+)
+
+func handleSay(data discord.SlashCommandInteractionData, e *handler.CommandEvent) error {
+    return e.CreateMessage(discord.MessageCreate{
+        Content: data.String("message"),
+    })
+}
+```
+
+<Tip>
+The handler package makes it easier to organize complex bots with many commands. It supports middleware, routing patterns, and more.
+</Tip>
+
+## Best practices
+
+- **Use ephemeral responses** for error messages and sensitive information
+- **Validate user input** even though Discord provides basic validation
+- **Handle errors gracefully** and provide helpful error messages
+- **Use guild commands** during development for instant updates
+- **Add helpful descriptions** to make your commands easy to understand
+- **Consider localization** if your bot serves international users
+
+## Next steps
+
+- Add [message components](/guides/message-components) to your command responses
+- Use [modals](/guides/modals) to collect complex user input
+- Explore [event handling](/guides/event-handling) for advanced bot functionality

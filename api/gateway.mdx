@@ -1,0 +1,415 @@
+---
+title: Gateway package
+description: WebSocket gateway connection to Discord
+---
+
+The `gateway` package provides WebSocket connectivity to Discord's real-time Gateway API. It handles connection management, heartbeats, reconnection, and event dispatching.
+
+## Gateway interface
+
+The main Gateway interface for connecting to Discord.
+
+```go
+type Gateway interface {
+    ShardID() int
+    ShardCount() int
+    SessionID() *string
+    LastSequenceReceived() *int
+    ResumeURL() *string
+    Intents() Intents
+    Open(ctx context.Context) error
+    Close(ctx context.Context)
+    CloseWithCode(ctx context.Context, code int, message string)
+    Status() Status
+    Send(ctx context.Context, op Opcode, data MessageData) error
+    Latency() time.Duration
+    Presence() *MessageDataPresenceUpdate
+}
+```
+
+### Methods
+
+#### Open
+
+```go
+func (g Gateway) Open(ctx context.Context) error
+```
+
+Connects to the Discord Gateway. Handles identification, resumption, and heartbeating automatically.
+
+#### Close
+
+```go
+func (g Gateway) Close(ctx context.Context)
+```
+
+Gracefully closes the gateway connection with normal closure code.
+
+#### CloseWithCode
+
+```go
+func (g Gateway) CloseWithCode(ctx context.Context, code int, message string)
+```
+
+Closes the gateway connection with a custom close code and message.
+
+#### Send
+
+```go
+func (g Gateway) Send(ctx context.Context, op Opcode, data MessageData) error
+```
+
+Sends a message to the Gateway. Only works when Status is StatusReady.
+
+<ParamField path="ctx" type="context.Context">
+  Context for the send operation
+</ParamField>
+
+<ParamField path="op" type="Opcode">
+  Gateway opcode (e.g., OpcodeVoiceStateUpdate)
+</ParamField>
+
+<ParamField path="data" type="MessageData">
+  Message payload data
+</ParamField>
+
+#### Latency
+
+```go
+func (g Gateway) Latency() time.Duration
+```
+
+Returns the current latency calculated from heartbeat round-trip time.
+
+#### ShardID / ShardCount
+
+```go
+func (g Gateway) ShardID() int
+func (g Gateway) ShardCount() int
+```
+
+Returns the shard ID and total shard count for this gateway connection.
+
+## Creating a gateway
+
+### New
+
+```go
+func New(token string, eventHandlerFunc EventHandlerFunc, opts ...ConfigOpt) Gateway
+```
+
+Creates a new Gateway instance.
+
+<ParamField path="token" type="string">
+  Bot token for authentication
+</ParamField>
+
+<ParamField path="eventHandlerFunc" type="EventHandlerFunc">
+  Function called when events are received
+</ParamField>
+
+<ParamField path="opts" type="...ConfigOpt">
+  Configuration options
+</ParamField>
+
+## Configuration
+
+### ConfigOpt
+
+```go
+type ConfigOpt func(config *config)
+```
+
+Functional option for configuring the Gateway.
+
+### Configuration options
+
+#### WithIntents
+
+```go
+func WithIntents(intents ...Intents) ConfigOpt
+```
+
+Sets the Gateway intents (what events you want to receive).
+
+#### WithShardID / WithShardCount
+
+```go
+func WithShardID(shardID int) ConfigOpt
+func WithShardCount(shardCount int) ConfigOpt
+```
+
+Configures sharding for large bots.
+
+#### WithCompression
+
+```go
+func WithCompression(compression CompressionType) ConfigOpt
+```
+
+Sets the compression type. Default is `CompressionZstdStream`.
+
+```go
+const (
+    CompressionNone
+    CompressionZlibStream
+    CompressionZstdStream
+)
+```
+
+#### WithPresenceOpts
+
+```go
+func WithPresenceOpts(opts ...PresenceOpt) ConfigOpt
+```
+
+Sets the initial presence (status and activities) when connecting.
+
+#### WithAutoReconnect
+
+```go
+func WithAutoReconnect(autoReconnect bool) ConfigOpt
+```
+
+Enables or disables automatic reconnection on disconnect. Default is `true`.
+
+#### WithLogger
+
+```go
+func WithLogger(logger *slog.Logger) ConfigOpt
+```
+
+Sets a custom logger for the Gateway.
+
+#### WithURL
+
+```go
+func WithURL(url string) ConfigOpt
+```
+
+Sets a custom Gateway URL. Default is fetched from Discord's API.
+
+## Gateway status
+
+```go
+type Status int
+```
+
+Indicates the connection state of the Gateway.
+
+```go
+const (
+    StatusUnconnected Status = iota
+    StatusConnecting
+    StatusWaitingForHello
+    StatusIdentifying
+    StatusResuming
+    StatusWaitingForReady
+    StatusReady
+    StatusDisconnected
+)
+```
+
+**Methods:**
+
+```go
+func (s Status) IsConnected() bool
+```
+Returns true if the status indicates an active connection.
+
+```go
+func (s Status) String() string
+```
+Returns a string representation of the status.
+
+## Intents
+
+Gateway intents control which events your bot receives.
+
+```go
+type Intents int64
+```
+
+### Available intents
+
+```go
+const (
+    IntentGuilds Intents = 1 << iota
+    IntentGuildMembers
+    IntentGuildModeration
+    IntentGuildExpressions
+    IntentGuildIntegrations
+    IntentGuildWebhooks
+    IntentGuildInvites
+    IntentGuildVoiceStates
+    IntentGuildPresences
+    IntentGuildMessages
+    IntentGuildMessageReactions
+    IntentGuildMessageTyping
+    IntentDirectMessages
+    IntentDirectMessageReactions
+    IntentDirectMessageTyping
+    IntentMessageContent
+    IntentGuildScheduledEvents
+    IntentAutoModerationConfiguration
+    IntentAutoModerationExecution
+    IntentGuildMessagePolls
+    IntentDirectMessagePolls
+)
+```
+
+### Intent groups
+
+```go
+const (
+    IntentsGuild           // All guild-related intents
+    IntentsDirectMessage   // All DM-related intents
+    IntentsNonPrivileged   // All non-privileged intents
+    IntentsPrivileged      // Privileged intents (requires approval)
+    IntentsAll             // All intents
+    IntentsNone            // No intents
+)
+```
+
+<Warning>
+Privileged intents (`IntentGuildMembers`, `IntentGuildPresences`, `IntentMessageContent`) require approval from Discord for verified bots with 100+ servers.
+</Warning>
+
+### Intent methods
+
+```go
+func (i Intents) Add(bits ...Intents) Intents
+func (i Intents) Remove(bits ...Intents) Intents
+func (i Intents) Has(bits ...Intents) bool
+func (i Intents) Missing(bits ...Intents) bool
+```
+
+**Example:**
+
+```go
+intents := gateway.IntentGuilds.Add(
+    gateway.IntentGuildMessages,
+    gateway.IntentMessageContent,
+)
+
+if intents.Has(gateway.IntentMessageContent) {
+    // Can access message content
+}
+```
+
+## Event handling
+
+### EventHandlerFunc
+
+```go
+type EventHandlerFunc func(
+    gateway Gateway,
+    eventType EventType,
+    sequenceNumber int,
+    event EventData,
+)
+```
+
+Function called when the Gateway receives an event.
+
+### EventType
+
+```go
+type EventType string
+```
+
+Represents the type of event received from Discord.
+
+Common event types include:
+- `EventTypeReady`
+- `EventTypeMessageCreate`
+- `EventTypeMessageUpdate`
+- `EventTypeMessageDelete`
+- `EventTypeGuildCreate`
+- `EventTypeGuildUpdate`
+- `EventTypeInteractionCreate`
+- And many more...
+
+## Opcodes
+
+```go
+type Opcode int
+```
+
+Gateway operation codes.
+
+```go
+const (
+    OpcodeDispatch Opcode = iota
+    OpcodeHeartbeat
+    OpcodeIdentify
+    OpcodePresenceUpdate
+    OpcodeVoiceStateUpdate
+    OpcodeResume
+    OpcodeReconnect
+    OpcodeRequestGuildMembers
+    OpcodeInvalidSession
+    OpcodeHello
+    OpcodeHeartbeatACK
+)
+```
+
+## Rate limiting
+
+The Gateway automatically handles rate limiting for sent messages.
+
+### RateLimiter
+
+```go
+type RateLimiter interface {
+    Wait(ctx context.Context, commandType RateLimiterCommandType) error
+    Unlock()
+    Reset()
+    Close(ctx context.Context)
+}
+```
+
+## Example usage
+
+```go
+package main
+
+import (
+    "context"
+    "log"
+    
+    "github.com/disgoorg/disgo/gateway"
+)
+
+func main() {
+    token := "Bot YOUR_TOKEN"
+    
+    eventHandler := func(
+        gw gateway.Gateway,
+        eventType gateway.EventType,
+        sequenceNumber int,
+        event gateway.EventData,
+    ) {
+        log.Printf("Event: %s", eventType)
+    }
+    
+    gw := gateway.New(
+        token,
+        eventHandler,
+        gateway.WithIntents(
+            gateway.IntentGuilds,
+            gateway.IntentGuildMessages,
+            gateway.IntentMessageContent,
+        ),
+    )
+    
+    if err := gw.Open(context.Background()); err != nil {
+        log.Fatal(err)
+    }
+    
+    defer gw.Close(context.Background())
+    
+    // Keep running...
+    select {}
+}
+```

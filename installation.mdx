@@ -1,0 +1,212 @@
+---
+title: Installation
+description: Install DisGo and set up your Go environment for Discord bot development
+---
+
+# Installation
+
+Get started with DisGo by installing the library in your Go project. DisGo is distributed as a standard Go module and integrates seamlessly with Go's tooling.
+
+## Requirements
+
+<CardGroup cols={2}>
+  <Card title="Go version" icon="golang">
+    Go 1.24.0 or higher required
+  </Card>
+  <Card title="Discord bot" icon="discord">
+    Bot token from Discord Developer Portal
+  </Card>
+</CardGroup>
+
+<Steps>
+  <Step title="Install Go">
+    If you don't have Go installed, download it from the [official Go website](https://golang.org/dl/). Verify your installation:
+
+    ```bash
+    go version
+    ```
+
+    You should see output like `go version go1.24.0 linux/amd64` or higher.
+
+    <Note>
+      DisGo requires **Go 1.24.0** or later due to its use of modern Go features including generics and the standard library's `log/slog` package.
+    </Note>
+  </Step>
+
+  <Step title="Create a new Go project">
+    Initialize a new Go module for your bot:
+
+    ```bash
+    mkdir my-discord-bot
+    cd my-discord-bot
+    go mod init example.com/my-discord-bot
+    ```
+
+    Replace `example.com/my-discord-bot` with your own module path.
+  </Step>
+
+  <Step title="Install DisGo">
+    Add DisGo to your project using `go get`:
+
+    ```bash
+    go get github.com/disgoorg/disgo
+    ```
+
+    This will download DisGo and its dependencies, then update your `go.mod` file automatically.
+
+    <Info>
+      DisGo follows semantic versioning. The latest stable version is recommended for production bots.
+    </Info>
+  </Step>
+
+  <Step title="Verify installation">
+    Check that DisGo was added to your `go.mod` file:
+
+    ```bash
+    cat go.mod
+    ```
+
+    You should see DisGo listed in the `require` section:
+
+    ```go go.mod
+    module example.com/my-discord-bot
+
+    go 1.24.0
+
+    require github.com/disgoorg/disgo v0.18.0
+    ```
+
+    The version number may differ depending on the latest release.
+  </Step>
+</Steps>
+
+## Core dependencies
+
+DisGo automatically installs its required dependencies:
+
+<CardGroup cols={2}>
+  <Card title="gorilla/websocket" icon="plug">
+    WebSocket implementation for Gateway connections
+  </Card>
+  <Card title="disgoorg/snowflake" icon="snowflake">
+    Discord snowflake ID handling
+  </Card>
+  <Card title="disgoorg/json" icon="brackets-curly">
+    Optimized JSON marshaling/unmarshaling
+  </Card>
+  <Card title="golang.org/x/crypto" icon="lock">
+    Cryptographic operations for voice encryption
+  </Card>
+</CardGroup>
+
+## Optional dependencies
+
+Depending on your bot's features, you may want to install additional DisGo ecosystem packages:
+
+### DisGolink (for music bots)
+
+If you're building a music bot, install DisGolink to integrate with Lavalink:
+
+```bash
+go get github.com/disgoorg/disgolink/v3
+```
+
+### Paginator utilities
+
+For interactive pagination in your bot:
+
+```bash
+go get github.com/disgoorg/paginator
+```
+
+## Create your Discord bot
+
+Before you can run your bot, you need to create a bot application in the Discord Developer Portal:
+
+<Steps>
+  <Step title="Visit the Developer Portal">
+    Go to the [Discord Developer Portal](https://discord.com/developers/applications) and sign in.
+  </Step>
+
+  <Step title="Create a new application">
+    Click **New Application**, give it a name, and create it.
+  </Step>
+
+  <Step title="Create a bot user">
+    Navigate to the **Bot** section in the sidebar and click **Add Bot**.
+  </Step>
+
+  <Step title="Get your token">
+    Under the **Token** section, click **Copy** to copy your bot token.
+
+    <Warning>
+      **Never share your bot token!** Anyone with your token can control your bot. If your token is compromised, regenerate it immediately in the Developer Portal.
+    </Warning>
+  </Step>
+
+  <Step title="Configure privileged intents (if needed)">
+    Some features require privileged intents:
+    - **Presence Intent**: For user status updates
+    - **Server Members Intent**: For member join/leave events
+    - **Message Content Intent**: For reading message content
+
+    Enable the intents your bot needs in the **Bot** section.
+  </Step>
+
+  <Step title="Generate invite link">
+    Go to **OAuth2** → **URL Generator**:
+    1. Select the `bot` scope
+    2. Select the permissions your bot needs
+    3. Copy the generated URL and open it to invite your bot to a server
+  </Step>
+</Steps>
+
+## Environment setup
+
+Store your bot token securely using environment variables:
+
+```bash .env
+DISCORD_TOKEN=your_bot_token_here
+```
+
+<Tip>
+  Add `.env` to your `.gitignore` file to prevent accidentally committing your token to version control.
+</Tip>
+
+In your code, read the token from the environment:
+
+```go main.go
+package main
+
+import (
+    "os"
+    "github.com/disgoorg/disgo"
+)
+
+func main() {
+    token := os.Getenv("DISCORD_TOKEN")
+    if token == "" {
+        panic("DISCORD_TOKEN environment variable is not set")
+    }
+
+    client, err := disgo.New(token)
+    if err != nil {
+        panic(err)
+    }
+
+    // Your bot code here
+}
+```
+
+## Next steps
+
+Now that DisGo is installed, you're ready to build your first bot:
+
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Build a ping-pong bot in minutes
+  </Card>
+  <Card title="Basic concepts" icon="book" href="/basic-concepts">
+    Understand DisGo's architecture
+  </Card>
+</CardGroup>

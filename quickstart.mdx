@@ -1,80 +1,311 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
+title: Quickstart
+description: Build your first Discord bot with DisGo in minutes
 ---
 
-## Get started in three steps
+# Quickstart
 
-Get your documentation site running locally and make your first customization.
+This guide will walk you through creating a simple ping-pong bot that responds to messages. You'll learn the basics of creating a DisGo client, listening for events, and interacting with Discord.
 
-### Step 1: Set up your local environment
+<Note>
+  Before starting, make sure you've [installed DisGo](/installation) and have a bot token from the Discord Developer Portal.
+</Note>
 
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
+## Create your first bot
 
-### Step 2: Deploy your changes
+Let's build a bot that responds to "ping" with "pong" and vice versa. This example demonstrates the core concepts of DisGo: client initialization, Gateway connections, and event handling.
 
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
+<Steps>
+  <Step title="Create the main file">
+    Create a new file called `main.go` in your project directory:
 
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
+    ```go main.go
+    package main
 
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
+    import (
+        "context"
+        "log/slog"
+        "os"
+        "os/signal"
+        "syscall"
 
-### Step 3: Go live
+        "github.com/disgoorg/disgo"
+        "github.com/disgoorg/disgo/bot"
+        "github.com/disgoorg/disgo/discord"
+        "github.com/disgoorg/disgo/events"
+        "github.com/disgoorg/disgo/gateway"
+    )
 
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
+    func main() {
+        slog.Info("starting example...")
+        slog.Info("disgo version", slog.String("version", disgo.Version))
+
+        client, err := disgo.New(os.Getenv("disgo_token"),
+            bot.WithGatewayConfigOpts(
+                gateway.WithIntents(
+                    gateway.IntentGuildMessages,
+                    gateway.IntentMessageContent,
+                ),
+            ),
+            bot.WithEventListenerFunc(onMessageCreate),
+        )
+        if err != nil {
+            slog.Error("error while building disgo", slog.Any("err", err))
+            return
+        }
+
+        defer client.Close(context.TODO())
+
+        if err = client.OpenGateway(context.TODO()); err != nil {
+            slog.Error("errors while connecting to gateway", slog.Any("err", err))
+            return
+        }
+
+        slog.Info("example is now running. Press CTRL-C to exit.")
+        s := make(chan os.Signal, 1)
+        signal.Notify(s, syscall.SIGINT, syscall.SIGTERM, os.Interrupt)
+        <-s
+    }
+
+    func onMessageCreate(event *events.MessageCreate) {
+        if event.Message.Author.Bot {
+            return
+        }
+        var message string
+        if event.Message.Content == "ping" {
+            message = "pong"
+        } else if event.Message.Content == "pong" {
+            message = "ping"
+        }
+        if message != "" {
+            _, _ = event.Client().Rest.CreateMessage(event.ChannelID, discord.NewMessageCreateBuilder().SetContent(message).Build())
+        }
+    }
+    ```
+
+    <Info>
+      This example uses the `disgo_token` environment variable for the bot token. You can name it anything you prefer.
+    </Info>
+  </Step>
+
+  <Step title="Set your bot token">
+    Set the environment variable with your bot token:
+
+    ```bash
+    export disgo_token="your_bot_token_here"
+    ```
+
+    Or create a `.env` file and load it with a package like `godotenv`.
+
+    <Warning>
+      Never hardcode your token in the source code or commit it to version control!
+    </Warning>
+  </Step>
+
+  <Step title="Run your bot">
+    Start your bot with:
+
+    ```bash
+    go run main.go
+    ```
+
+    You should see output like:
+
+    ```
+    INFO starting example...
+    INFO disgo version version=v0.18.0
+    INFO example is now running. Press CTRL-C to exit.
+    ```
+  </Step>
+
+  <Step title="Test your bot">
+    In Discord, send a message saying "ping" in a channel where your bot has access. The bot should respond with "pong"!
+
+    If you send "pong", it will respond with "ping".
+  </Step>
+</Steps>
+
+## Understanding the code
+
+Let's break down the key components of this bot:
+
+### Client initialization
+
+```go
+client, err := disgo.New(os.Getenv("disgo_token"),
+    bot.WithGatewayConfigOpts(
+        gateway.WithIntents(
+            gateway.IntentGuildMessages,
+            gateway.IntentMessageContent,
+        ),
+    ),
+    bot.WithEventListenerFunc(onMessageCreate),
+)
+```
+
+- **`disgo.New()`** creates a new bot client with your token
+- **Gateway intents** specify which events you want to receive:
+  - `IntentGuildMessages` - Receive message events in guilds
+  - `IntentMessageContent` - Access message content (privileged intent)
+- **Event listeners** register functions to handle specific events
+
+<Note>
+  The **Message Content Intent** is a privileged intent. You must enable it in the Discord Developer Portal under your bot's settings.
+</Note>
+
+### Gateway connection
+
+```go
+if err = client.OpenGateway(context.TODO()); err != nil {
+    slog.Error("errors while connecting to gateway", slog.Any("err", err))
+    return
+}
+```
+
+This establishes a WebSocket connection to Discord's Gateway, allowing your bot to receive real-time events.
+
+### Event handling
+
+```go
+func onMessageCreate(event *events.MessageCreate) {
+    if event.Message.Author.Bot {
+        return
+    }
+    // Handle the message
+}
+```
+
+- The event handler receives `MessageCreate` events
+- We ignore messages from bots to prevent loops
+- Access message data through `event.Message`
+
+### Sending messages
+
+```go
+_, _ = event.Client().Rest.CreateMessage(
+    event.ChannelID,
+    discord.NewMessageCreateBuilder().SetContent(message).Build(),
+)
+```
+
+- Use the REST client to send messages
+- `NewMessageCreateBuilder()` provides a fluent API for constructing messages
+- Send rich messages with embeds, components, and more
+
+### Graceful shutdown
+
+```go
+defer client.Close(context.TODO())
+
+s := make(chan os.Signal, 1)
+signal.Notify(s, syscall.SIGINT, syscall.SIGTERM, os.Interrupt)
+<-s
+```
+
+- `defer client.Close()` ensures cleanup when the program exits
+- Signal handling allows graceful shutdown with Ctrl+C
+
+## Alternative event handling patterns
+
+DisGo offers multiple ways to handle events. Here are some alternatives:
+
+<CodeGroup>
+
+```go Event listener interface
+// Implement the EventListener interface
+type MyListener struct{}
+
+func (l *MyListener) OnEvent(event bot.Event) {
+    switch e := event.(type) {
+    case *events.MessageCreate:
+        // Handle message
+    case *events.Ready:
+        // Handle ready
+    }
+}
+
+// Register it
+client.AddEventListeners(&MyListener{})
+```
+
+```go Typed listener
+// Use type-safe listener
+listener := bot.NewListenerFunc(func(event *events.MessageCreate) {
+    // Handle message
+})
+
+client.AddEventListeners(listener)
+```
+
+```go Multiple listeners
+// Register multiple event listeners
+client, err := disgo.New(token,
+    bot.WithEventListenerFunc(onMessageCreate),
+    bot.WithEventListenerFunc(onReady),
+    bot.WithEventListenerFunc(onGuildCreate),
+)
+```
+
+```go Channel-based
+// Use channels for event handling
+messageChan := make(chan *events.MessageCreate, 10)
+client.AddEventListeners(bot.NewListenerChan(messageChan))
+
+go func() {
+    for event := range messageChan {
+        // Handle event
+    }
+}()
+```
+
+</CodeGroup>
+
+## Adding more features
+
+Now that you have a basic bot, you can extend it with more functionality:
+
+<CardGroup cols={2}>
+  <Card title="Slash commands" icon="slash" href="/guides/slash-commands">
+    Add modern slash commands to your bot
+  </Card>
+  <Card title="Message components" icon="grid" href="/guides/message-components">
+    Create interactive buttons and select menus
+  </Card>
+  <Card title="Embeds" icon="rectangle-wide" href="/guides/message-creation">
+    Send rich embedded messages
+  </Card>
+  <Card title="Voice connections" icon="microphone" href="/advanced/voice">
+    Connect to voice channels
+  </Card>
+</CardGroup>
+
+## Common intents
+
+Depending on your bot's functionality, you'll need different intents:
+
+| Intent | Purpose | Privileged |
+|--------|---------|------------|
+| `IntentGuilds` | Guild create/update/delete events | No |
+| `IntentGuildMembers` | Member join/leave/update events | Yes |
+| `IntentGuildMessages` | Message events in guilds | No |
+| `IntentGuildMessageReactions` | Reaction add/remove events | No |
+| `IntentDirectMessages` | Direct message events | No |
+| `IntentMessageContent` | Access to message content | Yes |
+| `IntentGuildPresences` | User presence updates | Yes |
+
+<Warning>
+  **Privileged intents** require approval from Discord for verified bots in over 100 servers. Enable them in the Developer Portal first.
+</Warning>
 
 ## Next steps
 
-Now that you have your docs running, explore these key features:
+Congratulations! You've built your first DisGo bot. Continue learning:
 
 <CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
+  <Card title="Basic concepts" icon="book" href="/basic-concepts">
+    Deep dive into DisGo's architecture
+  </Card>
+  <Card title="More examples" icon="code" href="https://github.com/disgoorg/disgo/tree/master/_examples">
+    Explore advanced examples
+  </Card>
 </CardGroup>
-
-<Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
-</Note>

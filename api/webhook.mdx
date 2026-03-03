@@ -1,0 +1,475 @@
+---
+title: Webhook
+description: Webhook client for sending messages via Discord webhooks
+---
+
+The `webhook` package provides a dedicated client for interacting with Discord webhooks, allowing you to send and manage messages through webhook URLs.
+
+## Installation
+
+```go
+import "github.com/disgoorg/disgo/webhook"
+```
+
+## Client
+
+### New
+
+Creates a new webhook client with a webhook ID and token.
+
+```go
+func New(id snowflake.ID, token string, opts ...ConfigOpt) *Client
+```
+
+<ParamField path="id" type="snowflake.ID" required>
+  The webhook ID
+</ParamField>
+
+<ParamField path="token" type="string" required>
+  The webhook token
+</ParamField>
+
+<ParamField path="opts" type="...ConfigOpt">
+  Optional configuration options
+</ParamField>
+
+### NewWithURL
+
+Creates a new webhook client by parsing a webhook URL.
+
+```go
+func NewWithURL(webhookURL string, opts ...ConfigOpt) (*Client, error)
+```
+
+<ParamField path="webhookURL" type="string" required>
+  The full webhook URL from Discord
+</ParamField>
+
+<ParamField path="opts" type="...ConfigOpt">
+  Optional configuration options
+</ParamField>
+
+Returns an error if the URL is invalid or cannot be parsed.
+
+### Client type
+
+```go
+type Client struct {
+    ID         snowflake.ID
+    Token      string
+    Rest       rest.Webhooks
+    RestClient rest.Client
+}
+```
+
+<ResponseField name="ID" type="snowflake.ID">
+  The webhook's ID
+</ResponseField>
+
+<ResponseField name="Token" type="string">
+  The webhook's token
+</ResponseField>
+
+<ResponseField name="Rest" type="rest.Webhooks">
+  The REST client for webhook operations
+</ResponseField>
+
+<ResponseField name="RestClient" type="rest.Client">
+  The underlying REST client
+</ResponseField>
+
+## Webhook operations
+
+### URL
+
+Returns the webhook's URL.
+
+```go
+func (c *Client) URL() string
+```
+
+### GetWebhook
+
+Retrieves webhook information.
+
+```go
+func (c *Client) GetWebhook(opts ...rest.RequestOpt) (*discord.IncomingWebhook, error)
+```
+
+### UpdateWebhook
+
+Updates the webhook's settings.
+
+```go
+func (c *Client) UpdateWebhook(
+    webhookUpdate discord.WebhookUpdateWithToken,
+    opts ...rest.RequestOpt
+) (*discord.IncomingWebhook, error)
+```
+
+<ParamField path="webhookUpdate" type="discord.WebhookUpdateWithToken" required>
+  The webhook update data
+</ParamField>
+
+### DeleteWebhook
+
+Deletes the webhook.
+
+```go
+func (c *Client) DeleteWebhook(opts ...rest.RequestOpt) error
+```
+
+### Close
+
+Closes the webhook client and underlying HTTP client.
+
+```go
+func (c *Client) Close(ctx context.Context)
+```
+
+## Message operations
+
+### CreateMessage
+
+Sends a message through the webhook.
+
+```go
+func (c *Client) CreateMessage(
+    messageCreate discord.WebhookMessageCreate,
+    params rest.CreateWebhookMessageParams,
+    opts ...rest.RequestOpt
+) (*discord.Message, error)
+```
+
+<ParamField path="messageCreate" type="discord.WebhookMessageCreate" required>
+  The message to create
+</ParamField>
+
+<ParamField path="params" type="rest.CreateWebhookMessageParams" required>
+  Additional parameters for message creation
+</ParamField>
+
+<ParamField path="opts" type="...rest.RequestOpt">
+  Optional request options
+</ParamField>
+
+### CreateMessageInThread
+
+Sends a message to a specific thread.
+
+```go
+func (c *Client) CreateMessageInThread(
+    messageCreate discord.WebhookMessageCreate,
+    threadID snowflake.ID,
+    opts ...rest.RequestOpt
+) (*discord.Message, error)
+```
+
+<ParamField path="messageCreate" type="discord.WebhookMessageCreate" required>
+  The message to create
+</ParamField>
+
+<ParamField path="threadID" type="snowflake.ID" required>
+  The thread ID to send the message to
+</ParamField>
+
+### CreateContent
+
+Sends a simple text message.
+
+```go
+func (c *Client) CreateContent(
+    content string,
+    opts ...rest.RequestOpt
+) (*discord.Message, error)
+```
+
+<ParamField path="content" type="string" required>
+  The message content
+</ParamField>
+
+### CreateEmbeds
+
+Sends a message with embeds.
+
+```go
+func (c *Client) CreateEmbeds(
+    embeds []discord.Embed,
+    opts ...rest.RequestOpt
+) (*discord.Message, error)
+```
+
+<ParamField path="embeds" type="[]discord.Embed" required>
+  The embeds to send
+</ParamField>
+
+### GetMessage
+
+Retrieves a message sent by the webhook.
+
+```go
+func (c *Client) GetMessage(
+    messageID snowflake.ID,
+    opts ...rest.RequestOpt
+) (*discord.Message, error)
+```
+
+<ParamField path="messageID" type="snowflake.ID" required>
+  The message ID to retrieve
+</ParamField>
+
+### UpdateMessage
+
+Updates a message sent by the webhook.
+
+```go
+func (c *Client) UpdateMessage(
+    messageID snowflake.ID,
+    messageUpdate discord.WebhookMessageUpdate,
+    params rest.UpdateWebhookMessageParams,
+    opts ...rest.RequestOpt
+) (*discord.Message, error)
+```
+
+<ParamField path="messageID" type="snowflake.ID" required>
+  The message ID to update
+</ParamField>
+
+<ParamField path="messageUpdate" type="discord.WebhookMessageUpdate" required>
+  The message updates to apply
+</ParamField>
+
+<ParamField path="params" type="rest.UpdateWebhookMessageParams" required>
+  Additional parameters for the update
+</ParamField>
+
+### UpdateMessageInThread
+
+Updates a message in a specific thread.
+
+```go
+func (c *Client) UpdateMessageInThread(
+    messageID snowflake.ID,
+    messageUpdate discord.WebhookMessageUpdate,
+    threadID snowflake.ID,
+    opts ...rest.RequestOpt
+) (*discord.Message, error)
+```
+
+### UpdateContent
+
+Updates a message's text content.
+
+```go
+func (c *Client) UpdateContent(
+    messageID snowflake.ID,
+    content string,
+    opts ...rest.RequestOpt
+) (*discord.Message, error)
+```
+
+<ParamField path="messageID" type="snowflake.ID" required>
+  The message ID to update
+</ParamField>
+
+<ParamField path="content" type="string" required>
+  The new message content
+</ParamField>
+
+### UpdateEmbeds
+
+Updates a message's embeds.
+
+```go
+func (c *Client) UpdateEmbeds(
+    messageID snowflake.ID,
+    embeds []discord.Embed,
+    opts ...rest.RequestOpt
+) (*discord.Message, error)
+```
+
+<ParamField path="messageID" type="snowflake.ID" required>
+  The message ID to update
+</ParamField>
+
+<ParamField path="embeds" type="[]discord.Embed" required>
+  The new embeds
+</ParamField>
+
+### DeleteMessage
+
+Deletes a message sent by the webhook.
+
+```go
+func (c *Client) DeleteMessage(
+    messageID snowflake.ID,
+    opts ...rest.RequestOpt
+) error
+```
+
+<ParamField path="messageID" type="snowflake.ID" required>
+  The message ID to delete
+</ParamField>
+
+### DeleteMessageInThread
+
+Deletes a message in a specific thread.
+
+```go
+func (c *Client) DeleteMessageInThread(
+    messageID snowflake.ID,
+    threadID snowflake.ID,
+    opts ...rest.RequestOpt
+) error
+```
+
+<ParamField path="messageID" type="snowflake.ID" required>
+  The message ID to delete
+</ParamField>
+
+<ParamField path="threadID" type="snowflake.ID" required>
+  The thread ID containing the message
+</ParamField>
+
+## Configuration
+
+### WithLogger
+
+Sets a custom logger.
+
+```go
+func WithLogger(logger *slog.Logger) ConfigOpt
+```
+
+### WithRestClient
+
+Sets a custom REST client.
+
+```go
+func WithRestClient(restClient rest.Client) ConfigOpt
+```
+
+### WithRestClientConfigOpts
+
+Sets REST client configuration options.
+
+```go
+func WithRestClientConfigOpts(opts ...rest.ClientConfigOpt) ConfigOpt
+```
+
+### WithWebhooks
+
+Sets a custom webhooks REST interface.
+
+```go
+func WithWebhooks(webhooks rest.Webhooks) ConfigOpt
+```
+
+### WithDefaultAllowedMentions
+
+Sets default allowed mentions for all messages.
+
+```go
+func WithDefaultAllowedMentions(allowedMentions discord.AllowedMentions) ConfigOpt
+```
+
+<ParamField path="allowedMentions" type="discord.AllowedMentions" required>
+  Default allowed mentions configuration
+</ParamField>
+
+## Errors
+
+```go
+var ErrInvalidWebhookURL = errors.New("invalid webhook URL")
+```
+
+Returned when parsing an invalid webhook URL.
+
+## Example usage
+
+### Using webhook URL
+
+```go
+package main
+
+import (
+    "context"
+    "log"
+
+    "github.com/disgoorg/disgo/discord"
+    "github.com/disgoorg/disgo/webhook"
+)
+
+func main() {
+    webhookURL := "https://discord.com/api/webhooks/123456789/abcdefgh"
+
+    client, err := webhook.NewWithURL(webhookURL)
+    if err != nil {
+        log.Fatal("error creating webhook client: ", err)
+    }
+    defer client.Close(context.TODO())
+
+    // Send a simple message
+    _, err = client.CreateContent("Hello from DisGo!")
+    if err != nil {
+        log.Fatal("error sending message: ", err)
+    }
+}
+```
+
+### Using ID and token
+
+```go
+package main
+
+import (
+    "context"
+    "log"
+
+    "github.com/disgoorg/disgo/discord"
+    "github.com/disgoorg/disgo/webhook"
+    "github.com/disgoorg/snowflake/v2"
+)
+
+func main() {
+    webhookID := snowflake.ID(123456789)
+    webhookToken := "your-webhook-token"
+
+    client := webhook.New(webhookID, webhookToken)
+    defer client.Close(context.TODO())
+
+    // Send a message with embeds
+    _, err := client.CreateEmbeds([]discord.Embed{
+        {
+            Title:       "Example Embed",
+            Description: "This is an example embed sent via webhook",
+            Color:       0x5865F2,
+        },
+    })
+    if err != nil {
+        log.Fatal("error sending message: ", err)
+    }
+}
+```
+
+### Updating messages
+
+```go
+// Create a message
+msg, err := client.CreateContent("Original message")
+if err != nil {
+    log.Fatal(err)
+}
+
+// Update the message
+updatedMsg, err := client.UpdateContent(msg.ID, "Updated message")
+if err != nil {
+    log.Fatal(err)
+}
+
+// Delete the message
+err = client.DeleteMessage(msg.ID)
+if err != nil {
+    log.Fatal(err)
+}
+```
