@@ -18,8 +18,8 @@ type Client struct {
     Logger                *slog.Logger
     Rest                  rest.Rest
     EventManager          EventManager
-    ShardManager          sharding.ShardManager
     Gateway               gateway.Gateway
+    ShardManager          sharding.ShardManager
     HTTPServer            httpserver.Server
     VoiceManager          voice.Manager
     Caches                cache.Caches
